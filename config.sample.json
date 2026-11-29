@@ -1,0 +1,18 @@
+{
+ "walletd_url": "http://127.0.0.1:8070/json_rpc",
+ "walletd_auth": "",
+ "data_dir": "data",
+
+ "allow_send": false,
+ "max_per_payment_bcn": "10",
+ "max_per_day_bcn": "50",
+ "approve_above_bcn": "5",
+ "unknown_recipient": "approve",
+ "allowlist": {},
+ "max_fee_bcn": "0.1",
+ "anonymity": 6,
+
+ "confirmations": 6,
+ "approval_ttl_hours": 24,
+ "invoice_ttl_minutes": 60
+}

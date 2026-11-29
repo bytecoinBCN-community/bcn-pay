@@ -1,0 +1,17 @@
+{
+ "listen": "127.0.0.1:29400",
+ "public_url": "https://api.example.org",
+ "network": "bytecoin:mainnet",
+ "pay_to": "bcnZ... your address ...",
+ "secret": "run: python3 -c 'import secrets; print(secrets.token_hex(32))'",
+ "nodes": ["https://node.bytecoin.community:443/json_rpc", "https://node01.bytecoin.org:8091/json_rpc"],
+ "quorum": 2,
+ "min_confirmations": 1,
+ "nonce_ttl_hours": 48,
+ "data_dir": "bcn402-data",
+ "routes": {
+  "/api/report": {"price_bcn": "5", "description": "Daily report", "mime": "application/json", "max_units": 30,
+                  "upstream": "http://127.0.0.1:8080/report"},
+  "/api/quote": {"price_bcn": "0.5", "description": "Demo: a short line", "demo": "quote", "max_units": 10}
+ }
+}

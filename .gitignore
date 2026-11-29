@@ -1,0 +1,12 @@
+*.sqlite*
+data/
+run/
+config.json
+__pycache__/
+out.*
+testnet.log
+live/
+server.json
+bcn402-data/
+u*.log
+
