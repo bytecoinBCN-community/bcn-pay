@@ -1,0 +1,14 @@
+{
+ "listen": "127.0.0.1:29420",
+ "network": "bytecoin:mainnet",
+ "walletd_url": "http://127.0.0.1:8070/json_rpc",
+ "walletd_auth": "",
+ "node_url": "https://node.bytecoin.community:443/json_rpc",
+ "data_dir": "notary-data",
+ "batch_seconds": 120,
+ "max_batch": 100000,
+ "miner_fee_bcn": "100",
+ "max_fees_per_day_bcn": "10000",
+ "anchor_amount_bcn": "0.01",
+ "anonymity": 3
+}

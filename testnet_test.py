@@ -7,9 +7,12 @@ the owner approves and rejects through the CLI. Usage: python3 -I testnet_test.p
 import json, os, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-IMG = sys.argv[1] if len(sys.argv) > 1 else "bytecoin:msgtest"
+IMG = sys.argv[1] if len(sys.argv) > 1 else "bytecoin:p3-run"   # 3.5.1-p3: Copper messages + 100 BCN message fee
 RUN = os.path.abspath(os.environ.get("BCNPAY_TEST_DIR") or os.path.join(HERE, "run"))
-NODE, PA, PB, PC = 29181, 29170, 29171, 29172
+# every port is base + offset; BCNPAY_TEST_PORT_BASE moves them all (another testnet on the same host must not be hit)
+BASE = int(os.environ.get("BCNPAY_TEST_PORT_BASE") or 39100)
+NODE, P2P, PA, PB, PC = BASE + 81, BASE + 80, BASE + 70, BASE + 71, BASE + 72
+X402, NOTARY = BASE + 310, BASE + 330
 UID = f"{os.getuid()}:{os.getgid()}"
 FAILS = []
 
@@ -124,13 +127,28 @@ def config(name, port, **extra):
     return path
 
 
+def port_busy(port):
+    import socket
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main():
+    busy = [p for p in (NODE, P2P, PA, PB, PC, X402, NOTARY) if port_busy(p)]
+    if busy:                                          # never talk to someone else's node or wallet by accident
+        print(f"ports already in use: {busy}; set BCNPAY_TEST_PORT_BASE to another base (now {BASE})")
+        sys.exit(2)
     sh(["sudo", "-n", "rm", "-rf", RUN]); os.makedirs(RUN)
     for d in ("node", "wda", "wdb", "wdc"):
         os.makedirs(f"{RUN}/{d}")
     dk("bcnpay-node", ["bytecoind", "--net=test", "--data-folder=/run/t/node",
-                       f"--bytecoind-bind-address=127.0.0.1:{NODE}", "--p2p-bind-address=127.0.0.1:29180"])
+                       f"--bytecoind-bind-address=127.0.0.1:{NODE}", f"--p2p-bind-address=127.0.0.1:{P2P}"])
     wait(NODE)
+    if sh(["sudo", "-n", "docker", "inspect", "-f", "{{.State.Running}}", "bcnpay-node"]).strip() != "true":
+        print("our test node is not running; refusing to continue on another node"); sys.exit(2)
+    if rpc(NODE, "get_status")["result"]["top_block_height"] > 1:
+        print("the node on our port already has a chain: it is not our fresh test node"); sys.exit(2)
     for n in "abc":
         make_wallet(n)
     A, B, C = start_walletd("a", PA), start_walletd("b", PB), start_walletd("c", PC)
@@ -224,34 +242,128 @@ def main():
         import bcn402, secrets as _s
         from http.server import ThreadingHTTPServer
         import threading
-        wall = bcn402.Paywall({"public_url": "http://127.0.0.1:29410", "network": "bytecoin:testnet", "pay_to": B,
+        wall = bcn402.Paywall({"public_url": f"http://127.0.0.1:{X402}", "network": "bytecoin:testnet", "pay_to": B,
                                "secret": _s.token_hex(32), "nodes": [f"http://127.0.0.1:{NODE}/json_rpc"],
                                "data_dir": f"{RUN}/bcn402-data", "routes": {
                                    "/quote": {"price_bcn": "0.5", "demo": "quote", "max_units": 5},
                                    "/stats": {"price_bcn": "0.2", "demo": "stats"}}})
-        srv = ThreadingHTTPServer(("127.0.0.1", 29410), bcn402.make_handler(wall))
+        srv = ThreadingHTTPServer(("127.0.0.1", X402), bcn402.make_handler(wall))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         cfg_x = config("agent-x402", PA, allow_send=True, allowlist={B: "service B"}, max_per_payment_bcn="10",
                        max_per_day_bcn="20", approve_above_bcn="5", max_fee_bcn="1", anonymity=3,
-                       x402_allow_http=["127.0.0.1:29410"], x402_allow_private=["127.0.0.1:29410"])
+                       x402_allow_http=[f"127.0.0.1:{X402}", f"127.0.0.1:{NOTARY}"],
+                       x402_allow_private=[f"127.0.0.1:{X402}", f"127.0.0.1:{NOTARY}"],
+                       notary_url=f"http://127.0.0.1:{NOTARY}", node_url=f"http://127.0.0.1:{NODE}/json_rpc")
         x = Mcp(cfg_x)
         try:
-            f1, err = x.tool("bcn_fetch", url="http://127.0.0.1:29410/quote", max_price_bcn="2", units=3)
+            f1, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{X402}/quote", max_price_bcn="2", units=3)
             print("   ", f1)
             check(not err and f1.get("status") == "waiting_for_confirmation", "paid; server waits for a block")
             mine(C, 1)
-            f2, err = x.tool("bcn_fetch", url="http://127.0.0.1:29410/quote", max_price_bcn="2", payment=f1["payment"])
+            f2, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{X402}/quote", max_price_bcn="2", payment=f1["payment"])
             print("   ", {k: f2.get(k) for k in ("http_status", "units_left", "body")})
             check(not err and f2.get("http_status") == 200 and f2.get("units_left") == 2, "real node verified the proof: 200, 2 units left")
-            f3, err = x.tool("bcn_fetch", url="http://127.0.0.1:29410/quote", max_price_bcn="2")
+            f3, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{X402}/quote", max_price_bcn="2")
             check(not err and f3.get("units_left") == 1 and f3.get("tx_hash") == f1["tx_hash"], "next call uses the credit, no new payment")
             cr = wall.credits()
             check(len(cr) == 1 and cr[0]["units"] == 3 and cr[0]["amount"] == 150000000, "server recorded 1.5 BCN = 3 units")
-            f4, err = x.tool("bcn_fetch", url="http://127.0.0.1:29410/stats", max_price_bcn="0.1")
+            f4, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{X402}/stats", max_price_bcn="0.1")
             check(err and "above your max_price_bcn" in f4.get("error", ""), "price above the agent's cap: not paid")
             f5, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{PA}/json_rpc", max_price_bcn="1", method="POST",
                              body='{"jsonrpc":"2.0","id":1,"method":"get_addresses"}')
             check(err and "only https" in f5.get("error", ""), "agent cannot reach its own walletd through bcn_fetch")
+
+            print("\n[7] notary: a Merkle root as the Payment ID of a self-transfer, no fork; agent timestamps a "
+                  "salted forecast")
+            import bcnnotary
+            mine(C, 12)                                   # mature C's mining rewards: C's wallet pays the anchors
+            notary = bcnnotary.Notary({"data_dir": f"{RUN}/notary-data", "walletd_url": f"http://127.0.0.1:{PC}/json_rpc",
+                                       "node_url": f"http://127.0.0.1:{NODE}/json_rpc", "miner_fee_bcn": "0.5",
+                                       "anonymity": 3})
+            nsrv = ThreadingHTTPServer(("127.0.0.1", NOTARY), bcnnotary.make_handler(notary))
+            threading.Thread(target=nsrv.serve_forever, daemon=True).start()
+            try:
+                text = "Forecast by agent X: testnet height passes 200 within the hour. p=0.8"
+                n1, err = x.tool("bcn_notarize", text=text, label="forecast")
+                check(not err and n1.get("status") == "submitted" and n1.get("salt"),
+                      "agent submitted a salted hash; the text stayed local")
+                for i in range(3):
+                    x.tool("bcn_notarize", hash=f"{i:064x}")  # more leaves in the same batch
+                bid = notary.anchor_once()
+                bt = notary.q("SELECT fee, tx, size, status, why FROM batches WHERE id = ?", (bid,))[0]
+                print("    batch:", bt)
+                check(bt["status"] == "sent" and 50000000 <= bt["fee"] <= 60000000,
+                      f"one anchor for {bt['size']} hashes, miner fee {bt['fee'] / 1e8} BCN (target 0.5, up to +20%)")
+                mine(C, 1)
+                r, err = x.tool("bcn_receipt", hash=n1["hash"])
+                print("    receipt check:", r.get("check"))
+                check(not err and r.get("status") == "verified", "receipt verified on the node: root = Payment ID of a mined tx")
+                raw = rpc(NODE, "get_raw_transaction", {"hash": bt["tx"]})["result"]["transaction"]
+                check(raw["payment_id"] == r["receipt"]["root"], "the chain carries the Merkle root as Payment ID")
+                v, err = x.tool("bcn_verify_receipt", receipt=json.dumps(r["receipt"]), text=text, salt=n1["salt"])
+                check(v.get("valid") and v.get("text_matches"), "reveal: text + salt prove the forecast and its time")
+                v2, err = x.tool("bcn_verify_receipt", receipt=json.dumps(r["receipt"]), text=text.replace("0.8", "0.9"),
+                                 salt=n1["salt"])
+                check(not v2.get("valid"), "a changed forecast does not match")
+                code, out, e1 = cli(cfg_x, "anchor")
+                check(code == 0 and json.loads(out)["policy"]["status"] == "submitted", "owner: policy and log head submitted")
+                notary.anchor_once(); mine(C, 1)
+                code, out, e1 = cli(cfg_x, "anchor")
+                code, out, e1 = cli(cfg_x, "status")
+                st = json.loads(out)
+                print("    policy:", st.get("policy_hash"), st.get("policy_anchored"))
+                check(code == 0 and (st.get("policy_anchored") or {}).get("status") == "verified",
+                      "policy hash anchored and verified")
+                code, out, e1 = cli(cfg_x, "verify-log")
+                check(code == 0 and json.loads(out)["intact"], f"audit log chain intact ({json.loads(out)['records']} records)")
+            finally:
+                nsrv.shutdown(); nsrv.server_close(); notary.db.close()
+
+            print("\n[8] agent mail over Copper (needs walletd 3.5.1-p3): offer from A, accept from B")
+            ft = rpc(PA, "create_transaction", {"transaction": {"transfers": [{"address": B, "amount": 600 * 10 ** 8}],
+                                                                "anonymity": 3},
+                                                "spend_addresses": [A], "change_address": A, "confirmed_height_or_depth": -6})
+            rpc(PA, "send_transaction", {"binary_transaction": ft["result"]["binary_transaction"]})
+            mine(C, 11)                                       # B needs unlocked coins to pay its message fee
+            cfg_m = config("agent-mail", PA, allow_send=True, allowlist={B: "service B"}, max_per_day_bcn="1000",
+                           approve_above_bcn="50", anonymity=3)
+            cfg_bm = config("service-mail", PB, allow_send=True, allowlist={A: "agent A"}, max_per_day_bcn="1000",
+                            approve_above_bcn="50", anonymity=3)
+            m, bm = Mcp(cfg_m), Mcp(cfg_bm)
+            try:
+                s1, err = m.tool("bcn_send_message", address=B, text="Offer: 10 GPU-minutes for 5 BCN, valid 1 h",
+                                 kind="offer", reason="ask B for compute")
+                print("   ", {k: s1.get(k) for k in ("status", "fee_bcn", "amount_bcn", "message_bytes", "why", "error")})
+                fee_rule = float(s1.get("fee_bcn") or 0) >= 1
+                check(not err and s1.get("status") == "sent", "message sent")
+                if fee_rule:
+                    check(100 <= float(s1["fee_bcn"]) <= 100.01,
+                          f"the p3 wallet rule took {s1['fee_bcn']} BCN (100 minimum + bytes) for the miner")
+                else:
+                    print(f"    this walletd has no 100 BCN message rule (fee {s1.get('fee_bcn')}): fee checks skipped")
+                s2, err = m.tool("bcn_send_message", address=C, text="hello stranger, my key is 1234", reason="test")
+                code, out, _ = cli(cfg_m, "pending")
+                check(s2.get("status") == "pending" and "my key is 1234" in out,
+                      "message to a new recipient waits; the owner reads its text")
+                mine(C, 1)
+                inb, err = bm.tool("bcn_inbox")
+                got = [i for i in inb.get("messages", []) if i.get("tx_hash") == s1.get("tx_hash")]
+                print("    B inbox:", got[:1])
+                check(got and got[0].get("kind") == "offer" and "GPU-minutes" in got[0].get("untrusted_text", "")
+                      and got[0].get("reply_to_claimed") == A, "B decrypted the offer and sees where to reply")
+                s3, err = bm.tool("bcn_send_message", address=got[0]["reply_to_claimed"] if got else A,
+                                  text="Accept. Pay invoice inv-17.", kind="accept",
+                                  in_reply_to=s1.get("tx_hash", ""), reason="answer A")
+                check(not err and s3.get("status") == "sent", "B answered through its own bcn-pay")
+                mine(C, 1)
+                ina, err = m.tool("bcn_inbox")
+                ans = [i for i in ina.get("messages", []) if i.get("in_reply_to") == s1.get("tx_hash")]
+                check(ans and ans[0].get("kind") == "accept", "A received the answer linked to its offer")
+                st, _ = m.tool("bcn_status")
+                check(float(st["spent_last_24h_bcn"]) >= (100 if fee_rule else float(s1.get("fee_bcn") or 0)),
+                      f"A's daily total counts the message fee ({st['spent_last_24h_bcn']} BCN)")
+            finally:
+                m.close(); bm.close()
         finally:
             x.close(); srv.shutdown(); srv.server_close()
     finally:

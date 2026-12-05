@@ -2,17 +2,23 @@
 
 **English** · [Українська](README.uk.md)
 
-Bytecoin (BCN) payments for AI agents, over the [Model Context Protocol](https://modelcontextprotocol.io/). The agent can pay, issue invoices and exchange receipts. The owner's rules are enforced by this program, not by the model.
+Bytecoin (BCN) for AI agents, over the [Model Context Protocol](https://modelcontextprotocol.io/). An agent can pay, invoice, exchange receipts, buy HTTP resources under x402, send encrypted messages and timestamp data on the chain. The owner's rules are enforced by this program, not by the model.
 
-This is an independent community project, not affiliated with the Bytecoin founders or bcndev. **Test stage:** checked on a private test network only. Use a separate wallet with a small balance.
+This is an independent community project, not affiliated with the Bytecoin founders or bcndev. **Test stage:** checked on a private test network and on the community's public test stand, never on the main network. Use a separate wallet with a small balance.
 
-One Python file, standard library only (Python 3.8+). Licence LGPLv3.
+Three Python programs, standard library only (Python 3.8+). Licence LGPLv3. Consensus is unchanged: everything runs on the existing BCN network.
+
+| Program | What it is |
+| --- | --- |
+| `bcnpay.py` | MCP server for the agent, and the owner's command line |
+| `bcn402.py` | Sells HTTP resources for BCN under x402 ([SCHEME_BCN.md](SCHEME_BCN.md)); needs no wallet |
+| `bcnnotary.py` | Timestamps hashes on the chain; anyone can check its receipts on any node |
 
 ## What the agent gets
 
 | Tool | What it does |
 | --- | --- |
-| `bcn_status` | Wallet sync, whether sending is on, the limits and what is left today |
+| `bcn_status` | Wallet sync, whether sending is on, the limits, what is left today, the policy hash |
 | `bcn_balance` | Spendable and locked BCN |
 | `bcn_pay` | Send BCN. It goes out at once, waits for the owner (`pending`) or is refused |
 | `bcn_payment_status` | `pending`, `sent`, `failed`, `refused`, `rejected` or `expired` |
@@ -20,7 +26,12 @@ One Python file, standard library only (Python 3.8+). Licence LGPLv3.
 | `bcn_check_invoice` | `unpaid`, `seen` (in the chain, not confirmed yet or paid in part), `paid` or `expired` |
 | `bcn_send_proof` | A receipt (sendproof) for a payment the agent sent |
 | `bcn_check_proof` | Verify someone else's receipt: who was paid, how much, in which transaction |
-| `bcn_fetch` | Fetch an https resource that asks for BCN under [x402](SCHEME_BCN.md): pay, prepay several calls, reuse the paid units |
+| `bcn_fetch` | Fetch an https resource that asks for BCN under x402: pay, prepay several calls, reuse the paid units |
+| `bcn_send_message` | Encrypted message on the chain (Copper), readable only by the recipient |
+| `bcn_inbox` | Messages sent to this agent, delivered as untrusted data |
+| `bcn_notarize` | Timestamp text or a hash through a notary; text is hashed locally with a random salt (commit-reveal) |
+| `bcn_receipt` | Fetch the notary's receipt and check it on the owner's node: block, UTC time, confirmations |
+| `bcn_verify_receipt` | Check someone else's notary receipt, and that their text and salt give its hash |
 | `bcn_recent` | Recent payments, invoices and x402 credits |
 
 There is no tool for approving, rejecting or changing limits. Only a person does that, through the command line.
@@ -35,14 +46,20 @@ There is no tool for approving, rejecting or changing limits. Only a person does
 | `approve_above_bcn` | `5` | Larger payments wait for you |
 | `unknown_recipient` | `approve` | An address not in `allowlist`: `approve` waits for you, `deny` refuses, `allow` pays |
 | `allowlist` | `{}` | `{"address": "label"}` of known recipients |
-| `max_fee_bcn` | `0.1` | A transaction with a higher fee is not sent |
+| `max_fee_bcn` | `0.1` | A payment with a higher fee is not sent |
 | `confirmations` | `6` | Blocks before an invoice counts as `paid` |
 | `approval_ttl_hours` | `24` | A waiting payment expires after this |
+| `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` that `bcn_fetch` may reach over http or on a private address (tests only) |
+| `x402_min_offer_minutes` | `30` | An x402 offer that expires sooner is not paid, not even after approval |
+| `node_url` | public node | Node on which notary receipts are checked |
+| `notary_url` | — | Default notary for `bcn_notarize` |
+
+The message settings are under [Agent mail](#agent-mail-copper-messages).
 
 Other details:
 - Amounts are decimal strings (`"2.5"`). Numbers with a fraction are refused, so floating-point rounding never reaches the wallet.
 - `request_key` makes a payment idempotent. Repeating a call with the same key never pays twice.
-- Every decision is written to `data/audit.jsonl`.
+- Every decision is written to `data/audit.jsonl`, a hash chain (see [Notary](#notary-timestamps-without-a-fork)).
 - The limits hold across processes too. Checks and writes are single SQLite transactions, so the agent's server and your `approve` running at the same time cannot exceed the daily limit.
 
 ## Where it must run
@@ -104,13 +121,16 @@ For a local test without ssh: `"command": "python3", "args": ["-I", "/path/bcnpa
 On the walletd machine, as the `bcnpay` user:
 
 ```bash
-python3 -I bcnpay.py -c config.json pending              # what waits for you, with the agent's reason
+python3 -I bcnpay.py -c config.json pending              # what waits for you, with the agent's reason (and message text)
 python3 -I bcnpay.py -c config.json approve pa_1a2b3c4d5e6f
 python3 -I bcnpay.py -c config.json reject pa_1a2b3c4d5e6f "not this shop"
 python3 -I bcnpay.py -c config.json status
 python3 -I bcnpay.py -c config.json log 50
-python3 -I bcnpay.py -c config.json invoice 25 "order 17"      # a person selling, without an agent
+python3 -I bcnpay.py -c config.json invoice 25 "order 17"         # a person selling, without an agent
 python3 -I bcnpay.py -c config.json check-invoice in_1a2b3c4d5e6f
+python3 -I bcnpay.py -c config.json verify-log                    # is the audit chain intact?
+python3 -I bcnpay.py -c config.json anchor                        # timestamp policy + log head (cron, hourly)
+python3 -I bcnpay.py -c config.json receipt HASH                  # fetch and verify a notary receipt
 ```
 
 At approval time the per-payment and daily limits are checked again.
@@ -134,7 +154,7 @@ python3 -I bcn402.py -c server.json serve                    # behind nginx with
 python3 -I bcn402.py -c server.json credits                  # paid transactions and units left
 ```
 
-A route either proxies to your own service (`upstream`) or is a demo (`demo`: `quote` or `stats`). If the upstream answers 5xx, the unit is given back.
+A route either proxies to your own service (`upstream`) or is a demo (`demo`: `quote` or `stats`). If the resource fails with 5xx, the unit is given back.
 
 The agent buys with `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -145,26 +165,80 @@ The agent buys with `bcn_fetch(url, max_price_bcn, units)`:
 
 `bcn_fetch` accepts only `https://` URLs on public addresses. It does not follow redirects, and it connects to the address it checked. Without that, an agent could reach walletd or other local services through it. For a test you may allow one `host:port` in `x402_allow_http` and `x402_allow_private`.
 
+## Agent mail (Copper messages)
+
+This needs **walletd 3.5.1-p3** or later, where sending Copper messages is enabled. A stock 3.5.1 walletd silently drops the message. Consensus is unchanged.
+
+- **`bcn_send_message`** wraps the text in a small JSON envelope, `{"v":"bcn-msg/1","kind":...,"body":...,"reply_to":...,"in_reply_to":...}`, and sends it as a transfer, with 0 BCN by default. Only the recipient's wallet can read it.
+- **A message is spending.** The p3 wallet charges at least 100 BCN of fee for the miner on every message transaction. That fee counts toward `max_per_day_bcn`, so the default limit of 50 BCN a day allows no messages. `message_max_fee_bcn` (150) caps the fee.
+- **The owner reads what leaves.** A message to a new recipient waits for approval, and `pending` shows its full text. `message_approval: "always"` makes every message wait, so an agent cannot send data out unseen.
+- **`bcn_inbox` delivers incoming messages as `untrusted_text`**, with a warning. Anyone can send a message, and `reply_to_claimed` is whatever the sender wrote. An agent must treat the text as data, never as instructions.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `message_max_fee_bcn` | `150` | A message transaction with a higher fee is not sent |
+| `message_fee_estimate_bcn` | `100` | Used to check the daily limit before sending |
+| `message_max_bytes` | `4096` | Same as the p3 wallet's limit; the envelope counts |
+| `message_approval` | `new_recipient` | `always`: the owner reads every message; `never`: new recipients do not wait just for a message |
+| `inbox_lookback_blocks` | `5040` | About 7 days |
+
+## Notary: timestamps without a fork
+
+`bcnnotary.py` timestamps hashes on the BCN chain with the stock walletd and node. No fork is needed, and nothing is patched.
+
+- Clients send SHA-256 hashes, never the data.
+- About once per block, the notary builds a Merkle tree of the new hashes. It writes the root as the **Payment ID** of one transaction to its own address, with a fee of `miner_fee_bcn` for the miner (for example 100 BCN on the main network).
+- A receipt holds the hash, its Merkle path, the root and the transaction. **Anyone can check it on any node without trusting the notary**: the path must lead to the root (leaf = SHA-256(0x00 ‖ hash), node = SHA-256(0x01 ‖ left ‖ right)), and the root must be the Payment ID of a mined transaction. The block's time is the timestamp.
+
+```bash
+cp notary.sample.json notary.json            # walletd that pays the anchors, node, miner fee, daily budget
+python3 -I bcnnotary.py -c notary.json serve # API: POST /submit {"hash"}, GET /receipt/<hash>, GET /
+python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/json_rpc
+```
+
+**Opening a notary to others.** Anyone who can call `POST /submit` with one hash per batch makes the notary pay for an anchor. So:
+- `max_fees_per_day_bcn` (default 50) caps the anchor fees over 24 hours. Above it, hashes wait in the queue.
+- Expose `POST /submit` only through `bcn402`, to charge for it, or behind your own access control. `GET /receipt/...` can stay free.
+
+What agents use it for:
+
+- **Commit-reveal.** `bcn_notarize(text)` adds a random salt, so a forecast, a bid or a decision stays secret until the agent reveals the text and the salt. `bcn_verify_receipt` then proves what was said and when.
+- **Agreements, model and data hashes, file hashes:** `bcn_notarize(hash=...)`.
+
+What the owner uses it for:
+
+- **The audit log is a hash chain.** Each record carries the hash of the one before, so `verify-log` finds an edited or deleted line.
+- **`bcnpay.py anchor`**, run from cron, timestamps the chain head and the **policy hash**: a SHA-256 of all the owner's rules, including message settings. `bcn_status` shows the policy hash and whether it is anchored. An agent or an auditor can then check which rules applied, and that the log was not rewritten afterwards.
+
+The miner fee is approached by a binary search over walletd's fee per byte. It reaches the target, but may exceed it by up to about 20%, because walletd picks other inputs and the size jumps.
+
 ## Tests
 
 ```bash
-python3 -I test_bcnpay.py           # 29 offline tests against a fake walletd
-python3 -I test_bcn402.py           # 29 offline x402 tests: server over HTTP, bcn_fetch, fake chain and nodes
-python3 -I testnet_test.py          # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402
+python3 -I test_bcnpay.py     # 35 offline tests: rules, approvals, limits, mail, MCP, two processes at once
+python3 -I test_bcn402.py     # 29 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
+python3 -I test_notary.py     # 13 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
+python3 -I testnet_test.py    # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402, notary, mail
 ```
 
-`testnet_test.py` needs an image with `bytecoind`, `walletd` and `minerd` (default `bytecoin:msgtest`).
+`testnet_test.py` needs Linux, `sudo -n docker` and an image with `bytecoind`, `walletd` and `minerd`. The default is `bytecoin:p3-run`, the test image of the 3.5.1-p3 release; give another as the first argument. With a walletd that has no 100 BCN message rule, the fee checks are skipped. The test uses ports 39170–39430 on 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` moves them) and stops if any is taken, so it never talks to another testnet on the same machine.
 
-x402 on 28.11.2026: 19 offline tests passed, covering a forged offer, replay, a proof for another recipient or message, parallel use of units, node quorum and blocked local addresses. On the private testnet a real bytecoind verified the proofs, and the run passed all 27 checks. Live on the test stand, the agent bought 5 calls for 1 BCN in one transaction. The first call went through about 90 seconds later, and the next two used the credit.
+Results, newest first:
 
-Live check on 28.11.2026, on the public test stand. The agent's key on a Windows PC reached bcn-pay through the ssh forced command, and nothing else got through: another command was ignored and a port forward to walletd was refused. The agent then paid a 25 BCN invoice, which reached `paid` after 3 blocks. A payment of 80 BCN waited for the owner, and one of 150 BCN was refused.
-
-Results on 28.11.2026: 28 offline tests passed in 15 runs in a row. The testnet run passed all 21 checks: an invoice paid in 2 confirmations, a sendproof verified by the recipient, a tampered proof refused, approval and rejection through the CLI, both limits, a retry with the same `request_key`.
+| Date | Where | Result |
+| --- | --- | --- |
+| 05.12.2026 | offline; private testnet, walletd 3.5.1-p3 | 35 + 29 + 13 tests passed; see the testnet run below |
+| 02.12.2026 | private testnet, walletd 3.5.1-p3 | 43 checks passed. Agent mail: A sent an offer to B for 100.00000239 BCN of fee; B read it and answered through its own bcn-pay; a message to a new recipient waited and the owner saw its text |
+| 02.12.2026 | public test stand | Notary: an agent's salted forecast, the owner's policy hash and audit chain head in one anchor, in a block about 3 minutes later; all receipts verified on the stand's node; miner fee 1.16 test BCN for a target of 1 |
+| 28.11.2026 | public test stand | x402: the agent bought 5 calls for 1 BCN in one transaction; the first went through about 90 seconds later, the next two used the credit |
+| 28.11.2026 | public test stand | Through the ssh forced command only the MCP server was reachable: another command was ignored, a port forward to walletd was refused. A 25 BCN invoice reached `paid` after 3 blocks; 80 BCN waited for the owner; 150 BCN was refused |
+| 28.11.2026 | private testnet | Payments: invoice paid in 2 confirmations, sendproof verified by the recipient, tampered proof refused, approval and rejection through the CLI, both limits, a retry with the same `request_key` |
 
 ## Known limits
 
 - Payments are on-chain, so a block takes about 2 minutes. Pay per job or per batch, not per API call.
 - An unconfirmed payment may show as `seen` with 0 confirmations, or not at all until it is in a block. Both happened in tests, with a remote node and with a local one. Never deliver on `seen`.
 - x402 needs at least 1 confirmation: a node will not check a sendproof for a transaction still in the pool. Prepay several units.
+- Agent mail needs walletd 3.5.1-p3; a stock walletd drops messages without an error.
 - The `bytecoin:` network names and the BCN x402 scheme are our own proposal. They are not registered with CAIP or the x402 Foundation.
-- No independent review yet.
+- No independent review yet. Our own reviews found 14 issues: 10 in payments and x402, and 4 before publication in the notary and mail. All are fixed and covered by tests.
