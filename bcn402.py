@@ -8,6 +8,8 @@ Bytecoin nodes, so it needs no wallet and no keys. One payment can buy up to `ma
   bcn402.py -c server.json credits     paid transactions and the units left
 
 Python 3.8+, standard library only.
+
+Copyright (C) 2026 Bytecoin Community. License: LGPL-3.0 (see LICENSE and COPYING).
 """
 import base64, contextlib, hashlib, hmac, json, os, random, re, secrets, sqlite3, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
@@ -31,6 +33,7 @@ DEFAULTS = {
     "nonce_ttl_hours": 48,          # how long an offer stays payable (room for a person's approval)
     "settle_grace_minutes": 60,     # a payment made just before the deadline may still be in the pool then
     "data_dir": "bcn402-data",
+    "max_checks_per_minute": 120,   # proofs sent to the nodes per minute, all buyers together; above it: HTTP 503
     "routes": {},                   # "/path": {"price_bcn", "description", "mime", "max_units", "upstream" | "demo"}
 }
 
@@ -98,7 +101,8 @@ class Paywall:
         for path, r in c["routes"].items():
             self.routes[path] = dict(r, price=atomic(r["price_bcn"]), max_units=int(r.get("max_units", 1)),
                                      min_conf=max(int(c["min_confirmations"]), int(r.get("min_confirmations", 1))))
-        os.makedirs(c["data_dir"], exist_ok=True)
+        self.checks = []                                # times of recent node checks, for max_checks_per_minute
+        os.makedirs(c["data_dir"], mode=0o700, exist_ok=True)   # paid credits: not for other users of the machine
         self.db = sqlite3.connect(os.path.join(c["data_dir"], "bcn402.sqlite"), timeout=60, isolation_level=None,
                                   check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -217,6 +221,13 @@ class Paywall:
 
     def _verify(self, tx, proof, nonce):
         """(amount, confirmations) agreed by `quorum` nodes. Raises Pay402."""
+        # anyone holding a fresh offer can make this server ask the nodes: keep that within a budget
+        with self.lock:
+            t = self.now()
+            self.checks = [x for x in self.checks if x > t - 60]
+            if len(self.checks) >= int(self.cfg["max_checks_per_minute"]):
+                raise Pay402(503, "too_many_payment_checks")
+            self.checks.append(t)
         answers, pending, errors = [], 0, []
         for url in self.cfg["nodes"]:
             try:
@@ -224,16 +235,19 @@ class Paywall:
             except NodeError as e:
                 errors.append(str(e))
                 continue
-            if "error" in r:
-                if (r["error"] or {}).get("code") == -202:      # not in a block yet
-                    pending += 1
-                else:
-                    answers.append(("bad", None, None))
-                continue
-            x = r.get("result") or {}
-            ok = (x.get("transaction_hash", "").lower() == tx and x.get("address") == self.cfg["pay_to"]
-                  and x.get("message") == nonce)
-            answers.append(("ok" if ok else "bad", int(x.get("amount", 0)), max(0, -int(x.get("depth", 0)))))
+            try:
+                if "error" in r:
+                    if (r["error"] or {}).get("code") == -202:      # not in a block yet
+                        pending += 1
+                    else:
+                        answers.append(("bad", None, None))
+                    continue
+                x = r.get("result") or {}
+                ok = (str(x.get("transaction_hash", "")).lower() == tx and x.get("address") == self.cfg["pay_to"]
+                      and x.get("message") == nonce)
+                answers.append(("ok" if ok else "bad", int(x.get("amount", 0)), max(0, -int(x.get("depth", 0)))))
+            except (TypeError, ValueError, AttributeError):         # a node that answers nonsense is a failed node
+                errors.append(f"{url}: malformed answer")
         quorum = int(self.cfg["quorum"])
         good = [a for a in answers if a[0] == "ok"]
         bad = len(answers) - len(good)

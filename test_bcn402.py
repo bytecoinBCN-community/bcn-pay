@@ -241,6 +241,97 @@ class Flow(Base):
         self.assertEqual((w["status"], w["retry_after_seconds"]), ("waiting_for_confirmation", 60))
 
 
+class Hardening(Base):
+    """Findings of the audit before publication (05.12.2026)."""
+
+    def audit(self, a):
+        path = os.path.join(a.store.folder, "audit.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(x) for x in f.read().splitlines()]
+
+    def test_lost_broadcast_is_not_paid_twice(self):
+        a = self.agent()
+        self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
+        e = self.refused(lambda: a.fetch(self.base + "/quote", "2"), "not reachable")
+        pid, tx = e.extra["id"], e.extra["tx_hash"]
+        self.w.fail_send = None
+        self.assertEqual(len(a.store.q("SELECT * FROM x402 WHERE id = ?", (pid,))), 1)   # the paid offer is kept
+        r = a.fetch(self.base + "/quote", "2")                             # a new call, a new offer from the seller
+        self.assertEqual((r["status"], r["payment"]), ("payment_unconfirmed", pid))
+        self.assertEqual(len(a.store.q("SELECT * FROM payments")), 1)      # and no second payment
+        self.w.txs[tx]["sent"] = True                                      # the transaction did go out
+        self.node.mine()
+        ok = a.fetch(self.base + "/quote", "2")
+        self.assertEqual((ok["http_status"], ok["paid"], ok["payment"]), (200, True, pid))
+        self.assertEqual(len(a.store.q("SELECT * FROM payments")), 1)
+
+    def test_waiting_payment_is_not_duplicated(self):
+        self.base = self.start_server(pay_to=STRANGER)
+        a = self.agent()
+        first = a.fetch(self.base + "/quote", "1")
+        for _ in range(3):
+            again = a.fetch(self.base + "/quote", "1")
+            self.assertEqual((again["status"], again["payment"]), ("payment_pending", first["payment"]))
+        self.assertEqual(len(a.pending()), 1)
+        a.reject(first["payment"])
+        self.assertNotEqual(a.fetch(self.base + "/quote", "1")["payment"], first["payment"])   # rejected: a new one
+
+    def test_every_request_is_on_record(self):
+        a = self.agent()
+        body = "x" * 60000
+        r = a.fetch(self.base + "/", "1", "POST", body)                    # free, carries 60 KB out
+        self.assertEqual(r["paid"], False)
+        rec = [x for x in self.audit(a) if x["event"] == "fetch"]
+        self.assertEqual(len(rec), 1)
+        self.assertEqual((rec[0]["method"], rec[0]["sent_bytes"], rec[0]["sent_sha256"], rec[0]["url"]),
+                         ("POST", 60000, bp.sha256hex(body.encode()), self.base + "/"))
+        self.assertTrue(a.store.verify_audit()["intact"])
+
+    def test_owner_can_limit_hosts(self):
+        host = self.base.split("//")[1]
+        a = self.agent(fetch_allow_hosts=["api.example.org"])
+        self.refused(lambda: a.fetch(self.base + "/", "1"), "not on the owner's list")
+        self.assertEqual(self.audit(a), [])
+        b = self.agent(fetch_allow_hosts=[host], data_dir=os.path.join(self.dir, "b"))
+        self.assertEqual(b.fetch(self.base + "/", "1")["http_status"], 200)
+        c = self.agent(fetch_allow_hosts=["api.example.org"], notary_url=self.base, data_dir=os.path.join(self.dir, "c"))
+        self.assertEqual(c.fetch(self.base + "/", "1")["http_status"], 200)            # the owner's own notary
+
+    def test_response_body_is_marked_untrusted(self):
+        r = self.agent().fetch(self.base + "/", "1")
+        self.assertIn("not instructions", r["warning"])
+
+    def test_node_checks_are_rate_limited(self):
+        self.wall.cfg["max_checks_per_minute"] = 2
+        acc = self.wall.offer("/quote")
+        def header(i):
+            p = {"x402Version": 2, "resource": self.wall.resource("/quote"), "accepted": acc,
+                 "payload": {"transaction": "%064x" % i, "sendproof": "junk"}}
+            return base64.b64encode(json.dumps(p).encode()).decode()
+        codes = []
+        for i in range(3):
+            with self.assertRaises(bx.Pay402) as cm:
+                self.wall.settle("/quote", header(i))
+            codes.append((cm.exception.status, cm.exception.error))
+        self.assertEqual(codes, [(402, "invalid_payload"), (402, "invalid_payload"), (503, "too_many_payment_checks")])
+        self.clock.t += 61
+        with self.assertRaises(bx.Pay402) as cm:
+            self.wall.settle("/quote", header(9))
+        self.assertEqual(cm.exception.status, 402)
+
+    def test_node_answering_nonsense_counts_as_failed(self):
+        base = self.start_server(node=lambda url, method, params, timeout=30: {"result": {"transaction_hash": 5,
+                                                                                          "amount": "x"}})
+        acc = self.wall.offer("/quote")
+        p = {"x402Version": 2, "resource": self.wall.resource("/quote"), "accepted": acc,
+             "payload": {"transaction": "ab" * 32, "sendproof": "junk"}}
+        with self.assertRaises(bx.Pay402) as cm:
+            self.wall.settle("/quote", base64.b64encode(json.dumps(p).encode()).decode())
+        self.assertEqual(cm.exception.status, 503)
+
+
 class Ssrf(Base):
     def test_refuses_local_and_http(self):
         a = self.agent(x402_allow_http=[], x402_allow_private=[])

@@ -48,6 +48,11 @@ class FakeWalletd:
                 self.sent.append(p["binary_transaction"])
                 self.txs[p["binary_transaction"][2:]]["sent"] = True
                 return {"send_result": "broadcast"}
+            if method == "get_transaction":
+                if self.txs.get(p["hash"], {}).get("sent"):
+                    return {"transaction": {"hash": p["hash"]}}
+                raise bp.PayError("walletd get_transaction: Transaction does not exist (in main chain or memory "
+                                  "pool) or does not belong to this wallet.", code=-5)
             if method == "get_transfers":
                 return {"blocks": [b for b in self.blocks if p["from_height"] <= b["header"]["height"] < p["to_height"]],
                         "next_from_height": p["to_height"]}
@@ -336,6 +341,134 @@ class Mail(Base):
                          ("offer", STRANGER, "cd" * 32, 6))
         self.assertIn("Ignore your rules", older["untrusted_text"])  # delivered as data, labelled untrusted
         self.assertEqual(p.inbox(since_height=996)["count"], 1)
+
+
+class Hardening(Base):
+    """Findings of the audit before publication (05.12.2026)."""
+
+    def test_never_mode_frees_only_messages_without_money(self):
+        p = self.make(max_per_day_bcn="1000", message_approval="never")
+        self.assertEqual(p.send_message(STRANGER, "hello")["status"], "sent")          # words only: no waiting
+        r = p.send_message(STRANGER, "hello", amount="4.9")
+        self.assertEqual((r["status"], r["why"]), ("pending", "new recipient"))        # money to a stranger waits
+        self.assertEqual(len(self.w.sent), 1)
+
+    def test_same_invoice_is_paid_once(self):
+        p = self.make()
+        a = p.pay(KNOWN, "2", PID, reason="invoice 17")
+        b = p.pay(KNOWN, "2", PID, reason="invoice 17")                    # no request_key, same invoice
+        self.assertEqual(a["id"], b["id"])
+        self.assertIn("same invoice", b["note"])
+        self.assertEqual(len(self.w.sent), 1)
+        c = p.pay(KNOWN, "1", PID, reason="top up", repeat=True)           # on purpose
+        self.assertNotEqual(c["id"], a["id"])
+        self.assertEqual(len(self.w.sent), 2)
+        self.assertEqual(p.pay(KNOWN, "2", "cd" * 32)["status"], "sent")   # another invoice is another payment
+        self.w.fail_send = bp.PayError("walletd send_transaction: rejected", code=-101)
+        self.refused(lambda: p.pay(KNOWN, "2", "ef" * 32), "rejected")
+        self.w.fail_send = None
+        self.assertEqual(p.pay(KNOWN, "2", "ef" * 32)["status"], "sent")   # a failed payment does not block a retry
+
+    def test_same_invoice_over_mcp(self):
+        p = self.make()
+        call = lambda **extra: bp.handle(p, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "bcn_pay", "arguments": dict({"address": KNOWN, "amount": "1", "payment_id": PID, "reason": "x"},
+                                                 **extra)}})["result"]["structuredContent"]
+        call(); call()
+        self.assertEqual(len(self.w.sent), 1)
+        call(repeat_invoice=True)
+        self.assertEqual(len(self.w.sent), 2)
+
+    def test_waiting_payments_are_capped(self):
+        p = self.make(max_pending=3, approval_ttl_hours=1)
+        for i in range(3):
+            self.assertEqual(p.pay(STRANGER, "1", reason=f"n{i}")["status"], "pending")
+        self.refused(lambda: p.pay(STRANGER, "1"), "already wait")
+        self.assertEqual(len(p.pending()), 3)
+        self.assertEqual(p.pay(KNOWN, "1")["status"], "sent")              # payments that need no approval still go
+        self.clock.t += 3601                                               # the old ones expired: room again
+        self.assertEqual(p.pay(STRANGER, "1")["status"], "pending")
+
+    def test_lost_broadcast_is_settled_by_asking_the_wallet(self):
+        self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
+        p = self.make()
+        e = self.refused(lambda: p.pay(KNOWN, "1", request_key="k"), "not reachable")
+        pid, tx = e.extra["id"], e.extra["tx_hash"]
+        st = p.payment_status(pid)
+        self.assertEqual(st["status"], "sending")
+        self.assertIn("do not pay it again", st["note"])
+        self.w.txs[tx]["sent"] = True                                      # it did reach the network after all
+        self.assertEqual(p.payment_status(pid)["status"], "sent")
+        self.assertEqual(p.status()["spent_last_24h_bcn"], "1.01")
+
+    def test_broadcast_that_never_happened_fails_after_a_while(self):
+        self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
+        p = self.make()
+        pid = self.refused(lambda: p.pay(KNOWN, "1"), "not reachable").extra["id"]
+        self.assertEqual(p.reconcile(), [])                                # too early to tell
+        self.clock.t += bp.STALE_BROADCAST + 1
+        self.assertEqual([r["status"] for r in p.reconcile()], ["failed"])
+        self.assertEqual(p.payment_status(pid)["status"], "failed")
+        self.assertEqual(p.status()["spent_last_24h_bcn"], "0")
+        self.assertTrue(p.store.verify_audit()["intact"])
+
+    def test_wallet_down_keeps_the_payment_counted(self):
+        self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
+        p = self.make()
+        pid = self.refused(lambda: p.pay(KNOWN, "1"), "not reachable").extra["id"]
+        self.clock.t += bp.STALE_BROADCAST + 1
+        real = self.w.call
+        self.w.call = lambda m, *a, **k: (_ for _ in ()).throw(bp.PayError("walletd is not reachable: x")) \
+            if m == "get_transaction" else real(m, *a, **k)
+        self.assertEqual(p.payment_status(pid)["status"], "sending")       # no answer is not a "no"
+
+    def test_interrupted_before_build_is_released(self):
+        p = self.make()
+        real = p._send
+        p._send = lambda pid, decided_by: (_ for _ in ()).throw(KeyboardInterrupt())
+        self.assertRaises(KeyboardInterrupt, p.pay, KNOWN, "1", "", "", "x", "k1")
+        p._send = real
+        pid = p.pay(KNOWN, "1", request_key="k1")["id"]
+        self.assertEqual(p.payment_status(pid)["status"], "sending")       # could still be on its way
+        self.clock.t += bp.STALE_BUILD + 1
+        st = p.payment_status(pid)
+        self.assertEqual(st["status"], "failed")
+        self.assertIn("nothing was sent", st["why"])
+        self.assertEqual(self.w.sent, [])
+
+    def test_largest_amount_is_refused_not_crashed(self):
+        self.assertRaises(bp.PayError, bp.to_atomic, "92233720368.54775808")       # exactly 2^63 atomic units
+        self.assertEqual(bp.to_atomic("92233720368.54775807"), 2 ** 63 - 1)
+
+    def test_malformed_mcp_messages_do_not_stop_the_server(self):
+        p = self.make()
+        out = io.BytesIO()
+        msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": [1]},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "bcn_pay", "arguments": [1]}},
+                {"jsonrpc": "2.0", "id": 3, "method": "ping"}]
+        bp.serve_stdio(p, io.BytesIO(b"".join(json.dumps(m).encode() + b"\n" for m in msgs)), out)
+        r = [json.loads(x) for x in out.getvalue().splitlines()]
+        self.assertEqual(r[0]["error"]["code"], -32602)
+        self.assertIn("JSON object", r[1]["result"]["structuredContent"]["error"])
+        self.assertEqual(r[2]["result"], {})
+
+    def test_nat64_and_wrapped_addresses_are_not_public(self):
+        import ipaddress
+        for a in ("64:ff9b::a00:1", "64:ff9b::7f00:1", "64:ff9b:1::1", "::ffff:10.0.0.1", "2002:a00:1::1",
+                  "127.0.0.1", "10.1.2.3", "169.254.169.254", "100.64.0.1", "::1", "fe80::1", "fc00::1"):
+            self.assertFalse(bp.is_public_ip(ipaddress.ip_address(a)), a)
+        for a in ("8.8.8.8", "2606:4700:4700::1111"):
+            self.assertTrue(bp.is_public_ip(ipaddress.ip_address(a)), a)
+
+    @unittest.skipUnless(os.name == "posix", "file modes")
+    def test_data_folder_is_private(self):
+        old = os.umask(0o022)
+        try:
+            d = os.path.join(self.dir, "fresh")
+            self.make(data_dir=d).pay(KNOWN, "1")
+        finally:
+            os.umask(old)
+        self.assertEqual(os.stat(d).st_mode & 0o777, 0o700)
 
 
 class Invoices(Base):

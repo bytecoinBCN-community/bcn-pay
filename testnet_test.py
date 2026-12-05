@@ -139,7 +139,18 @@ def main():
     if busy:                                          # never talk to someone else's node or wallet by accident
         print(f"ports already in use: {busy}; set BCNPAY_TEST_PORT_BASE to another base (now {BASE})")
         sys.exit(2)
-    sh(["sudo", "-n", "rm", "-rf", RUN]); os.makedirs(RUN)
+    # the folder is wiped with sudo: only ever wipe one this test made (it leaves a marker file there), an empty
+    # one, or the default ./run next to this file. A wrong BCNPAY_TEST_DIR must not cost anybody their files
+    mark = os.path.join(RUN, ".bcnpay-testnet-run")
+    if os.path.lexists(RUN):
+        ours = os.path.isdir(RUN) and not os.path.islink(RUN) and (
+            RUN == os.path.join(HERE, "run") or os.path.exists(mark) or not os.listdir(RUN))
+        if not ours:
+            print(f"{RUN} exists and was not made by this test; remove it yourself or choose another BCNPAY_TEST_DIR")
+            sys.exit(2)
+        sh(["sudo", "-n", "rm", "-rf", RUN])
+    os.makedirs(RUN)
+    open(mark, "w").close()
     for d in ("node", "wda", "wdb", "wdc"):
         os.makedirs(f"{RUN}/{d}")
     dk("bcnpay-node", ["bytecoind", "--net=test", "--data-folder=/run/t/node",

@@ -154,6 +154,27 @@ class NotaryCore(unittest.TestCase):
         self.assertEqual(tx["transaction"]["payment_id"], r["root"])
         self.assertEqual(tx["transaction"]["transfers"][0]["address"], NOTARY_ADDR)  # to itself
 
+    def test_receipts_do_not_rebuild_the_tree(self):
+        n = self.notary()
+        hs = sorted(hashlib.sha256(b"big%d" % i).hexdigest() for i in range(777))   # a batch is ordered by hash
+        n.submit(hs); bid = n.anchor_once(); self.c.mine()
+        root, paths = nt.merkle(hs)
+        built = []
+        real = nt.merkle_levels
+        nt.merkle_levels = lambda x: built.append(len(x)) or real(x)
+        try:
+            for i in (0, 1, 388, 775, 776):
+                r = n.receipt(hs[i])
+                self.assertEqual((r["root"], r["path"]), (root, paths[i]))
+        finally:
+            nt.merkle_levels = real
+        self.assertEqual(built, [777])                           # one tree for five receipts
+        self.assertEqual(root, n.q("SELECT root FROM batches WHERE id = ?", (bid,))[0]["root"])
+        for k in range(6):                                       # only the last few trees are kept in memory
+            n.submit(["%064x" % k]); n.anchor_once(); self.c.mine()
+            n.receipt("%064x" % k)
+        self.assertLessEqual(len(n._trees), 4)
+
     def test_verify_rejects_forgeries(self):
         n = self.notary()
         h = "ab" * 32

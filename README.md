@@ -6,7 +6,7 @@ Bytecoin (BCN) for AI agents, over the [Model Context Protocol](https://modelcon
 
 This is an independent community project, not affiliated with the Bytecoin founders or bcndev. **Test stage:** checked on a private test network and on the community's public test stand, never on the main network. Use a separate wallet with a small balance.
 
-Three Python programs, standard library only (Python 3.8+). Licence LGPLv3. Consensus is unchanged: everything runs on the existing BCN network.
+Three Python programs, standard library only (Python 3.8+). Licence LGPLv3 (texts in `LICENSE` and `COPYING`). Consensus is unchanged: everything runs on the existing BCN network.
 
 | Program | What it is |
 | --- | --- |
@@ -49,6 +49,8 @@ There is no tool for approving, rejecting or changing limits. Only a person does
 | `max_fee_bcn` | `0.1` | A payment with a higher fee is not sent |
 | `confirmations` | `6` | Blocks before an invoice counts as `paid` |
 | `approval_ttl_hours` | `24` | A waiting payment expires after this |
+| `max_pending` | `20` | Payments that may wait for you at once; more are refused |
+| `fetch_allow_hosts` | `[]` | Hosts (`host` or `host:port`) the agent may contact with `bcn_fetch` and the notary tools. Empty: any public host |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` that `bcn_fetch` may reach over http or on a private address (tests only) |
 | `x402_min_offer_minutes` | `30` | An x402 offer that expires sooner is not paid, not even after approval |
 | `node_url` | public node | Node on which notary receipts are checked |
@@ -59,6 +61,10 @@ The message settings are under [Agent mail](#agent-mail-copper-messages).
 Other details:
 - Amounts are decimal strings (`"2.5"`). Numbers with a fraction are refused, so floating-point rounding never reaches the wallet.
 - `request_key` makes a payment idempotent. Repeating a call with the same key never pays twice.
+- An invoice is paid once. A second payment to the same address with the same Payment ID returns the first one and sends nothing, unless the agent sets `repeat_invoice` (to top up a part payment).
+- `approve_above_bcn` is a threshold per payment, not a budget. An agent can send several smaller payments to known recipients without asking; what bounds the total is `max_per_day_bcn`. Set the daily limit to what you accept losing in a day.
+- A payment whose broadcast the wallet did not confirm stays `sending` and counted toward the daily limit. `bcn_payment_status` and `bcnpay.py reconcile` ask the wallet about it and settle it as `sent` or `failed`.
+- The data folder is created for its owner only (mode 700). It holds message texts that wait for you, commit-reveal salts and x402 proofs.
 - Every decision is written to `data/audit.jsonl`, a hash chain (see [Notary](#notary-timestamps-without-a-fork)).
 - The limits hold across processes too. Checks and writes are single SQLite transactions, so the agent's server and your `approve` running at the same time cannot exceed the daily limit.
 
@@ -93,8 +99,10 @@ ssh-keygen -t ed25519 -f ~/.ssh/bcnpay_agent -N "" -C bcn-pay-agent
 Add one line to `/home/bcnpay/.ssh/authorized_keys` on the walletd machine:
 
 ```
-command="python3 -I /home/bcnpay/bcn-pay/bcnpay.py -c /home/bcnpay/bcn-pay/config.json mcp",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA... bcn-pay-agent
+restrict,command="python3 -I /home/bcnpay/bcn-pay/bcnpay.py -c /home/bcnpay/bcn-pay/config.json mcp" ssh-ed25519 AAAA... bcn-pay-agent
 ```
+
+`restrict` turns off port, agent and X11 forwarding, the terminal and `~/.ssh/rc`, and anything OpenSSH adds later. It needs OpenSSH 7.2 or later.
 
 ## Connect an agent
 
@@ -126,6 +134,7 @@ python3 -I bcnpay.py -c config.json approve pa_1a2b3c4d5e6f
 python3 -I bcnpay.py -c config.json reject pa_1a2b3c4d5e6f "not this shop"
 python3 -I bcnpay.py -c config.json status
 python3 -I bcnpay.py -c config.json log 50
+python3 -I bcnpay.py -c config.json reconcile                     # settle payments left in 'sending'
 python3 -I bcnpay.py -c config.json invoice 25 "order 17"         # a person selling, without an agent
 python3 -I bcnpay.py -c config.json check-invoice in_1a2b3c4d5e6f
 python3 -I bcnpay.py -c config.json verify-log                    # is the audit chain intact?
@@ -165,13 +174,17 @@ The agent buys with `bcn_fetch(url, max_price_bcn, units)`:
 
 `bcn_fetch` accepts only `https://` URLs on public addresses. It does not follow redirects, and it connects to the address it checked. Without that, an agent could reach walletd or other local services through it. For a test you may allow one `host:port` in `x402_allow_http` and `x402_allow_private`.
 
+**`bcn_fetch` is a way out for data.** A request, paid or free, can carry up to 64 KB to any public https host, and the owner does not see its text beforehand. Every request is written to the audit log with its URL, size and the SHA-256 of its body. To limit where the agent can send anything at all, list the hosts in `fetch_allow_hosts`. The body that comes back is marked as untrusted data.
+
+`bcn402` asks the nodes about at most `max_checks_per_minute` (120) new proofs a minute and answers 503 above that, so a flood of invalid proofs cannot load the nodes.
+
 ## Agent mail (Copper messages)
 
 This needs **walletd 3.5.1-p3** or later, where sending Copper messages is enabled. A stock 3.5.1 walletd silently drops the message. Consensus is unchanged.
 
 - **`bcn_send_message`** wraps the text in a small JSON envelope, `{"v":"bcn-msg/1","kind":...,"body":...,"reply_to":...,"in_reply_to":...}`, and sends it as a transfer, with 0 BCN by default. Only the recipient's wallet can read it.
 - **A message is spending.** The p3 wallet charges at least 100 BCN of fee for the miner on every message transaction. That fee counts toward `max_per_day_bcn`, so the default limit of 50 BCN a day allows no messages. `message_max_fee_bcn` (150) caps the fee.
-- **The owner reads what leaves.** A message to a new recipient waits for approval, and `pending` shows its full text. `message_approval: "always"` makes every message wait, so an agent cannot send data out unseen.
+- **The owner reads what leaves.** A message to a new recipient waits for approval, and `pending` shows its full text. `message_approval: "always"` makes every message wait, so an agent cannot send data out in a message unseen. (`bcn_fetch` is a separate way out: see [x402](#x402-paid-http-resources).)
 - **`bcn_inbox` delivers incoming messages as `untrusted_text`**, with a warning. Anyone can send a message, and `reply_to_claimed` is whatever the sender wrote. An agent must treat the text as data, never as instructions.
 
 | Setting | Default | Meaning |
@@ -179,7 +192,7 @@ This needs **walletd 3.5.1-p3** or later, where sending Copper messages is enabl
 | `message_max_fee_bcn` | `150` | A message transaction with a higher fee is not sent |
 | `message_fee_estimate_bcn` | `100` | Used to check the daily limit before sending |
 | `message_max_bytes` | `4096` | Same as the p3 wallet's limit; the envelope counts |
-| `message_approval` | `new_recipient` | `always`: the owner reads every message; `never`: new recipients do not wait just for a message |
+| `message_approval` | `new_recipient` | `always`: the owner reads every message; `never`: a message with no money to a new recipient does not wait (one that carries BCN still does) |
 | `inbox_lookback_blocks` | `5040` | About 7 days |
 
 ## Notary: timestamps without a fork
@@ -191,7 +204,7 @@ This needs **walletd 3.5.1-p3** or later, where sending Copper messages is enabl
 - A receipt holds the hash, its Merkle path, the root and the transaction. **Anyone can check it on any node without trusting the notary**: the path must lead to the root (leaf = SHA-256(0x00 ‖ hash), node = SHA-256(0x01 ‖ left ‖ right)), and the root must be the Payment ID of a mined transaction. The block's time is the timestamp.
 
 ```bash
-cp notary.sample.json notary.json            # walletd that pays the anchors, node, miner fee, daily budget
+cp notary.sample.json notary.json && chmod 600 notary.json   # walletd that pays the anchors, node, miner fee, daily budget
 python3 -I bcnnotary.py -c notary.json serve # API: POST /submit {"hash"}, GET /receipt/<hash>, GET /
 python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/json_rpc
 ```
@@ -215,19 +228,19 @@ The miner fee is approached by a binary search over walletd's fee per byte. It r
 ## Tests
 
 ```bash
-python3 -I test_bcnpay.py     # 35 offline tests: rules, approvals, limits, mail, MCP, two processes at once
-python3 -I test_bcn402.py     # 29 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
-python3 -I test_notary.py     # 13 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
+python3 -I test_bcnpay.py     # 47 offline tests: rules, approvals, limits, mail, MCP, two processes at once
+python3 -I test_bcn402.py     # 36 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
+python3 -I test_notary.py     # 14 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
 python3 -I testnet_test.py    # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402, notary, mail
 ```
 
-`testnet_test.py` needs Linux, `sudo -n docker` and an image with `bytecoind`, `walletd` and `minerd`. The default is `bytecoin:p3-run`, the test image of the 3.5.1-p3 release; give another as the first argument. With a walletd that has no 100 BCN message rule, the fee checks are skipped. The test uses ports 39170–39430 on 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` moves them) and stops if any is taken, so it never talks to another testnet on the same machine.
+`testnet_test.py` needs Linux, `sudo -n docker` and an image with `bytecoind`, `walletd` and `minerd`. The default name is `bytecoin:p3-run`: a local image you build yourself from the 3.5.1-p3 release binaries (it is not on a public registry); give another name as the first argument. With a walletd that has no 100 BCN message rule, the fee checks are skipped. The test uses ports 39170–39430 on 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` moves them) and stops if any is taken, so it never talks to another testnet on the same machine. It wipes its working folder with `sudo`, and refuses a `BCNPAY_TEST_DIR` that exists and was not made by the test.
 
 Results, newest first:
 
 | Date | Where | Result |
 | --- | --- | --- |
-| 05.12.2026 | offline; private testnet, walletd 3.5.1-p3 | 35 + 29 + 13 tests passed; see the testnet run below |
+| 05.12.2026 | offline; private testnet, walletd 3.5.1-p3 | After the audit fixes: 47 + 36 + 14 offline tests passed; 43 testnet checks passed |
 | 02.12.2026 | private testnet, walletd 3.5.1-p3 | 43 checks passed. Agent mail: A sent an offer to B for 100.00000239 BCN of fee; B read it and answered through its own bcn-pay; a message to a new recipient waited and the owner saw its text |
 | 02.12.2026 | public test stand | Notary: an agent's salted forecast, the owner's policy hash and audit chain head in one anchor, in a block about 3 minutes later; all receipts verified on the stand's node; miner fee 1.16 test BCN for a target of 1 |
 | 28.11.2026 | public test stand | x402: the agent bought 5 calls for 1 BCN in one transaction; the first went through about 90 seconds later, the next two used the credit |
@@ -241,4 +254,4 @@ Results, newest first:
 - x402 needs at least 1 confirmation: a node will not check a sendproof for a transaction still in the pool. Prepay several units.
 - Agent mail needs walletd 3.5.1-p3; a stock walletd drops messages without an error.
 - The `bytecoin:` network names and the BCN x402 scheme are our own proposal. They are not registered with CAIP or the x402 Foundation.
-- No independent review yet. Our own reviews found 14 issues: 10 in payments and x402, and 4 before publication in the notary and mail. All are fixed and covered by tests.
+- No independent review yet. Our own reviews found 30 issues: 10 in payments and x402, 4 in the notary and mail, and 16 in an audit before publication (none let an agent pass the limits with the default settings). All are fixed and covered by tests, or described in this README where they are by design.

@@ -12,6 +12,8 @@ Bytecoin node without trusting this notary: the root must be the Payment ID of a
 API: POST /submit {"hash": "<64 hex>"} or {"hashes": [...]} · GET /receipt/<hash> · GET / (status)
 
 Python 3.8+, standard library only. Receipt format: see verify_receipt().
+
+Copyright (C) 2026 Bytecoin Community. License: LGPL-3.0 (see LICENSE and COPYING).
 """
 import contextlib, hashlib, json, os, re, sqlite3, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,9 +56,14 @@ def leaf(h):
 def merkle(hashes):
     """(root hex, [path for each leaf]); a path is a list of [side, sibling hex], side "L" or "R" of the sibling.
     An odd node at the end of a level moves up unchanged."""
+    levels = merkle_levels(hashes)
+    return levels[-1][0].hex(), [path_from(levels, i) for i in range(len(hashes))]
+
+
+def merkle_levels(hashes):
+    """All levels of the tree, leaves first, the root last."""
     level = [leaf(h) for h in hashes]
-    paths = [[] for _ in hashes]
-    pos = list(range(len(hashes)))                     # position of each leaf's ancestor in the current level
+    levels = [level]
     while len(level) > 1:
         nxt = []
         for i in range(0, len(level), 2):
@@ -64,13 +71,20 @@ def merkle(hashes):
                 nxt.append(_h(b"\x01" + level[i] + level[i + 1]))
             else:
                 nxt.append(level[i])
-        for k, p in enumerate(pos):
-            sib = p ^ 1
-            if sib < len(level):
-                paths[k].append(["R" if sib > p else "L", level[sib].hex()])
-            pos[k] = p // 2
+        levels.append(nxt)
         level = nxt
-    return level[0].hex(), paths
+    return levels
+
+
+def path_from(levels, idx):
+    """Path of leaf number idx: log(n) steps, so one receipt never costs a whole tree."""
+    path, p = [], idx
+    for level in levels[:-1]:
+        sib = p ^ 1
+        if sib < len(level):
+            path.append(["R" if sib > p else "L", level[sib].hex()])
+        p //= 2
+    return path
 
 
 def fold(h, path):
@@ -155,7 +169,8 @@ class Notary:
         self.miner_fee = atomic(c["miner_fee_bcn"])
         self.anchor_amount = atomic(c["anchor_amount_bcn"])
         self.fee_budget = atomic(c["max_fees_per_day_bcn"])
-        os.makedirs(c["data_dir"], exist_ok=True)
+        os.makedirs(c["data_dir"], mode=0o700, exist_ok=True)
+        self._trees = {}                                # batch id -> tree levels, the last few batches only
         self.db = sqlite3.connect(os.path.join(c["data_dir"], "notary.sqlite"), timeout=60, isolation_level=None,
                                   check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -167,7 +182,8 @@ class Notary:
               block_hash TEXT, timestamp INTEGER, checked REAL, why TEXT);
             CREATE TABLE IF NOT EXISTS leaves (batch INTEGER NOT NULL, idx INTEGER NOT NULL, hash TEXT NOT NULL,
               PRIMARY KEY (batch, idx));
-            CREATE INDEX IF NOT EXISTS hashes_batch ON hashes(batch);""")
+            CREATE INDEX IF NOT EXISTS hashes_batch ON hashes(batch);
+            CREATE INDEX IF NOT EXISTS leaves_hash ON leaves(batch, hash);""")
         self.lock = threading.RLock()
         self._address = None
 
@@ -344,15 +360,27 @@ class Notary:
             b = self.refresh(b["id"])
         if b["status"] in ("building", "lost", "failed"):
             return {"hash": h, "status": "queued"}
-        leaves = [r["hash"] for r in self.q("SELECT hash FROM leaves WHERE batch = ? ORDER BY idx", (b["id"],))]
-        root, paths = merkle(leaves)
-        out = {"version": 1, "hash": h, "root": root, "path": paths[leaves.index(h)], "tx": b["tx"],
+        idx = self.q("SELECT idx FROM leaves WHERE batch = ? AND hash = ?", (b["id"], h))[0]["idx"]
+        levels = self._tree(b["id"])
+        out = {"version": 1, "hash": h, "root": levels[-1][0].hex(), "path": path_from(levels, idx), "tx": b["tx"],
                "network": self.cfg["network"], "status": "anchored" if b["block_hash"] else "sent"}
         if b["block_hash"]:
             out.update(block_height=b["block_height"], block_hash=b["block_hash"], timestamp=b["timestamp"],
                        time_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(b["timestamp"])),
                        final=b["status"] == "final")
         return out
+
+    def _tree(self, bid):
+        """Tree of a batch, built once and kept for the last few batches: a public GET /receipt must stay cheap."""
+        with self.lock:
+            levels = self._trees.pop(bid, None)
+            if levels is None:
+                levels = merkle_levels([r["hash"] for r in
+                                        self.q("SELECT hash FROM leaves WHERE batch = ? ORDER BY idx", (bid,))])
+            self._trees[bid] = levels                   # most recently used last
+            while len(self._trees) > 4:
+                del self._trees[next(iter(self._trees))]
+            return levels
 
     def status(self):
         n = self.q("SELECT COUNT(*) AS n FROM hashes WHERE batch IS NULL")[0]["n"]
