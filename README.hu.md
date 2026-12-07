@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · **Magyar** · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
+[English](README.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · **Magyar** · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
 
 Bytecoin (BCN) MI-ügynököknek, a [Model Context Protocol](https://modelcontextprotocol.io/) révén. Az ügynök fizethet, számlát állíthat ki, nyugtákat cserélhet, HTTP-erőforrásokat vásárolhat x402 szerint, titkosított üzeneteket küldhet, és időbélyeget tehet adatokra a láncon. A tulajdonos szabályait ez a program érvényesíti, nem a modell.
 

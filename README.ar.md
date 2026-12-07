@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **العربية** · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
+[English](README.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **العربية** · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
 
 بايتكوين (BCN) لوكلاء الذكاء الاصطناعي عبر [Model Context Protocol](https://modelcontextprotocol.io/). يستطيع الوكيل أن يدفع، ويصدر الفواتير، ويتبادل الإيصالات، ويشتري موارد HTTP وفق x402، ويرسل رسائل مشفرة، ويختم البيانات بختم زمني على السلسلة. قواعد المالك يفرضها هذا البرنامج، لا النموذج.
 

@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · **Italiano**
+[English](README.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · **Italiano**
 
 Bytecoin (BCN) per agenti di IA, tramite il [Model Context Protocol](https://modelcontextprotocol.io/). Un agente può pagare, emettere fatture, scambiare ricevute, acquistare risorse HTTP secondo x402, inviare messaggi cifrati e marcare temporalmente dati sulla catena. Le regole del proprietario le fa rispettare questo programma, non il modello.
 

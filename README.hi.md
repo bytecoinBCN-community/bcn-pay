@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · **हिन्दी** · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
+[English](README.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · **हिन्दी** · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
 
 AI एजेंटों के लिए Bytecoin (BCN), [Model Context Protocol](https://modelcontextprotocol.io/) के ज़रिए। एजेंट भुगतान कर सकता है, इनवॉइस बना सकता है, रसीदों का लेन-देन कर सकता है, x402 के तहत HTTP संसाधन ख़रीद सकता है, एन्क्रिप्टेड संदेश भेज सकता है और चेन पर डेटा का टाइमस्टैम्प दर्ज कर सकता है। मालिक के नियम यह प्रोग्राम लागू करता है, मॉडल नहीं।
 

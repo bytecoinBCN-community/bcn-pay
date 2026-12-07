@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · **فارسی** · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
+[English](README.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · **فارسی** · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
 
 بایت‌کوین (BCN) برای عامل‌های هوش مصنوعی، از طریق [Model Context Protocol](https://modelcontextprotocol.io/). عامل می‌تواند پرداخت کند، صورت‌حساب صادر کند، رسید رد و بدل کند، منابع HTTP را طبق x402 بخرد، پیام رمزنگاری‌شده بفرستد و روی زنجیره به داده‌ها مهر زمانی بزند. قواعد مالک را این برنامه اجرا می‌کند، نه مدل.
 

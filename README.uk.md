@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · **Українська** · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
+[English](README.md) · **Українська** · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
 
 Bytecoin (BCN) для ШІ-агентів через [Model Context Protocol](https://modelcontextprotocol.io/). Агент може платити, виставляти рахунки, обмінюватися чеками, купувати HTTP-ресурси за x402, надсилати шифровані повідомлення і ставити мітки часу в ланцюгу. Правила власника виконує ця програма, а не модель.
 

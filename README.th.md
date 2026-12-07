@@ -1,6 +1,6 @@
 # bcn-pay
 
-[English](README.md) · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · **ไทย** · [اردو](README.ur.md) · [Italiano](README.it.md)
+[English](README.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [Türkçe](README.tr.md) · [中文](README.zh.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · **ไทย** · [اردو](README.ur.md) · [Italiano](README.it.md)
 
 Bytecoin (BCN) สำหรับเอเจนต์ AI ผ่าน [Model Context Protocol](https://modelcontextprotocol.io/) เอเจนต์สามารถชำระเงิน ออกใบแจ้งหนี้ แลกเปลี่ยนใบเสร็จ ซื้อทรัพยากร HTTP ตาม x402 ส่งข้อความเข้ารหัส และประทับเวลาข้อมูลบนเชน กฎของเจ้าของถูกบังคับใช้โดยโปรแกรมนี้ ไม่ใช่โดยโมเดล
 
