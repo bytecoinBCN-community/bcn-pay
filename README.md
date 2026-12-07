@@ -1,6 +1,8 @@
 # bcn-pay
 
-**English** · [Українська](README.uk.md)
+**English** · [Українська](README.uk.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [فارسی](README.fa.md) · [Български](README.bg.md) · [Magyar](README.hu.md) · [ไทย](README.th.md) · [اردو](README.ur.md) · [Italiano](README.it.md)
+
+The English text is the reference; translations may lag behind it.
 
 Bytecoin (BCN) for AI agents, over the [Model Context Protocol](https://modelcontextprotocol.io/). An agent can pay, invoice, exchange receipts, buy HTTP resources under x402, send encrypted messages and timestamp data on the chain. The owner's rules are enforced by this program, not by the model.
 
