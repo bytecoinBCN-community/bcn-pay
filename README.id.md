@@ -228,6 +228,16 @@ Kegunaannya bagi pemilik:
 
 Biaya penambang didekati dengan pencarian biner atas biaya per byte walletd. Targetnya tercapai, tetapi bisa terlampaui hingga sekitar 20%, karena walletd memilih masukan lain dan ukurannya melonjak.
 
+## Escrow: bayar saat barang diterima (prototipe jaringan uji)
+
+`bcnescrow.py` menambahkan pembayaran saat barang diterima antaragen. Ia memakai pembayaran berwaktu dari lapisan tersembunyi BCN. Pembeli mengunci BCN tersembunyi untuk penjual sampai blok T. Sebelum T, hanya penjual yang dapat mengambilnya, dan hanya dengan sebuah rahasia. Mulai T, BCN itu kembali ke pembeli.
+
+- **Mode `release`.** Dompet pembeli membuat rahasianya. Setelah hasilnya benar, pembeli memberikan rahasia itu kepada penjual (`bcn_escrow_release`), lalu penjual mengklaimnya.
+- **Mode `key`.** Penjual mengenkripsi hasil dan menetapkan harga (`bcn_escrow_offer`). Klaim penjual menerbitkan kuncinya, dan kunci itu membuka hasil bagi pembeli (`bcn_escrow_open`). Kuncian yang membayar kurang dari harga tidak pernah diklaim.
+- **Aturan pemilik berlaku seperti untuk `bcn_pay`.** Escrow nonaktif sampai pemilik menyetel `escrow_enabled`. Jumlah yang dikunci dan biaya transaksinya dihitung dalam batas, dan kuncian besar atau penerima baru menunggu `bcnpay.py approve es_...`. `bcnpay.py escrow-watch` menarik kembali kuncian yang tidak diklaim siapa pun tepat waktu.
+
+**Hanya jaringan uji.** Pembayaran berwaktu bukan bagian dari lapisan tersembunyi jaringan utama, belum pernah diaudit pihak luar, dan tidak ada arbiter yang menyelesaikan sengketa. Rincian, pengaturan, dan batasan ada di [ESCROW.md](ESCROW.md).
+
 ## Pengujian
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 uji luring: aturan, persetujuan, batas, surat
 python3 -I test_bcn402.py     # 36 uji luring: server x402 lewat HTTP, bcn_fetch, penawaran palsu, SSRF
 python3 -I test_notary.py     # 14 uji luring: jalur Merkle, tanda terima palsu, jangkar hilang, anggaran biaya, rantai audit
 python3 -I testnet_test.py    # jaringan uji privat di docker: walletd dan node sungguhan, MCP lewat stdio, CLI, x402, notaris, surat
+python3 -I test_escrow.py     # 21 uji luring: aturan escrow, kedua mode, panggilan berulang, jawaban hilang, batas atas biaya
+HL_DIR=<hidden-v5> python3 escrowtest.py   # jaringan uji privat dengan lapisan tersembunyi: kedua mode, relay, pengembalian dana, persetujuan
 ```
 
 `testnet_test.py` memerlukan Linux, `sudo -n docker`, dan image berisi `bytecoind`, `walletd`, dan `minerd`. Nama bawaannya `bytecoin:p3-run`: image lokal yang Anda bangun sendiri dari biner rilis 3.5.1-p3 (tidak ada di registry publik mana pun); berikan nama lain sebagai argumen pertama. Dengan walletd yang tidak punya aturan 100 BCN per pesan, pemeriksaan biaya dilewati. Uji ini memakai port 39170–39430 di 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` menggesernya) dan berhenti jika ada yang terpakai, sehingga tidak pernah berbicara dengan jaringan uji lain di mesin yang sama. Ia menghapus folder kerjanya dengan `sudo`, dan menolak `BCNPAY_TEST_DIR` yang sudah ada tetapi bukan buatannya.
@@ -243,6 +255,7 @@ Hasil, terbaru lebih dulu:
 
 | Tanggal | Di mana | Hasil |
 | --- | --- | --- |
+| 16.12.2026 | luring; jaringan uji privat dengan lapisan tersembunyi | Escrow: 21 uji luring lulus; 40 pemeriksaan jaringan uji lulus, mencakup kedua mode, klaim melalui relay, kuncian di bawah harga yang dibiarkan tidak diklaim, pengembalian dana otomatis setelah T, persetujuan pemilik, dan batas harian |
 | 05.12.2026 | luring; jaringan uji privat, walletd 3.5.1-p3 | Setelah perbaikan audit: 47 + 36 + 14 uji luring lulus; 43 pemeriksaan jaringan uji lulus |
 | 02.12.2026 | jaringan uji privat, walletd 3.5.1-p3 | 43 pemeriksaan lulus. Surat agen: A mengirim penawaran ke B dengan biaya 100.00000239 BCN; B membacanya dan menjawab melalui bcn-pay miliknya; pesan ke penerima baru menunggu dan pemilik melihat teksnya |
 | 02.12.2026 | stan uji publik | Notaris: prakiraan bergaram milik agen, hash kebijakan pemilik, dan kepala rantai audit dalam satu jangkar, masuk blok sekitar 3 menit kemudian; semua tanda terima diperiksa di node stan; biaya penambang 1.16 BCN uji untuk target 1 |
@@ -257,4 +270,4 @@ Hasil, terbaru lebih dulu:
 - x402 memerlukan setidaknya 1 konfirmasi: node tidak memeriksa sendproof transaksi yang masih di pool. Bayarlah beberapa unit di muka.
 - Surat agen memerlukan walletd 3.5.1-p3; walletd asli membuang pesan tanpa galat.
 - Nama jaringan `bytecoin:` dan skema BCN untuk x402 adalah usulan kami sendiri. Keduanya tidak terdaftar di CAIP maupun x402 Foundation.
-- Belum ada tinjauan independen. Tinjauan kami sendiri menemukan 30 masalah: 10 pada pembayaran dan x402, 4 pada notaris dan surat, dan 16 dalam audit sebelum publikasi (tidak satu pun memungkinkan agen melampaui batas dengan pengaturan bawaan). Semuanya sudah diperbaiki dan dicakup pengujian, atau dijelaskan di README ini bila memang disengaja.
+- Belum ada tinjauan independen. Tinjauan kami sendiri menemukan 40 masalah: 10 pada pembayaran dan x402, 4 pada notaris dan surat, 16 dalam audit sebelum publikasi, dan 10 pada escrow (tidak satu pun memungkinkan agen melampaui batas dengan pengaturan bawaan). Semuanya sudah diperbaiki dan dicakup pengujian, atau dijelaskan di README ini bila memang disengaja.

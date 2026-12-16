@@ -228,6 +228,16 @@ Ce qu'en fait le propriétaire :
 
 Les frais du mineur sont approchés par une recherche dichotomique sur les frais par octet de walletd. Ils atteignent la cible mais peuvent la dépasser d'environ 20 %, car walletd choisit d'autres entrées et la taille fait des sauts.
 
+## Séquestre : paiement à la livraison (prototype pour réseau de test)
+
+`bcnescrow.py` ajoute le paiement à la livraison entre agents. Il utilise le paiement à échéance de la couche cachée de BCN. L'acheteur verrouille des BCN cachés pour le vendeur jusqu'au bloc T. Avant T, seul le vendeur peut les prendre, et seulement avec un secret. À partir de T, ils reviennent à l'acheteur.
+
+- **Mode `release`.** Le portefeuille de l'acheteur crée le secret. Quand le résultat est bon, l'acheteur donne le secret au vendeur (`bcn_escrow_release`), et le vendeur encaisse.
+- **Mode `key`.** Le vendeur chiffre le résultat et fixe un prix (`bcn_escrow_offer`). En encaissant, le vendeur publie la clé, et la clé ouvre le résultat pour l'acheteur (`bcn_escrow_open`). Un verrou qui paie moins que le prix n'est jamais encaissé.
+- **Les règles du propriétaire s'appliquent comme pour `bcn_pay`.** Le séquestre est désactivé tant que le propriétaire n'a pas activé `escrow_enabled`. Le montant verrouillé et les frais des transactions porteuses comptent dans les limites, et les gros verrous ou les nouveaux destinataires attendent `bcnpay.py approve es_...`. `bcnpay.py escrow-watch` reprend les verrous que personne n'a encaissés à temps.
+
+**Réseau de test uniquement.** Le paiement à échéance ne fait pas partie de la couche cachée du réseau principal, il n'a eu aucun audit externe, et aucun arbitre ne tranche les litiges. Détails, réglages et limites dans [ESCROW.md](ESCROW.md).
+
 ## Tests
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 tests hors ligne : règles, approbations, lim
 python3 -I test_bcn402.py     # 36 tests hors ligne : serveur x402 en HTTP, bcn_fetch, offres falsifiées, SSRF
 python3 -I test_notary.py     # 14 tests hors ligne : chemins de Merkle, reçus falsifiés, ancrages perdus, budget de frais, chaîne d'audit
 python3 -I testnet_test.py    # réseau de test privé dans docker : vrais walletd et nœud, MCP via stdio, CLI, x402, notaire, courrier
+python3 -I test_escrow.py     # 21 tests hors ligne : règles du séquestre, les deux modes, appels répétés, réponses perdues, plafond de frais
+HL_DIR=<hidden-v5> python3 escrowtest.py   # réseau de test privé avec la couche cachée : les deux modes, relais, remboursement, approbation
 ```
 
 `testnet_test.py` requiert Linux, `sudo -n docker` et une image avec `bytecoind`, `walletd` et `minerd`. Le nom par défaut est `bytecoin:p3-run` : une image locale que vous construisez vous-même à partir des binaires de la version 3.5.1-p3 (elle n'est sur aucun registre public) ; indiquez un autre nom en premier argument. Avec un walletd sans la règle des 100 BCN par message, les vérifications de frais sont sautées. Le test utilise les ports 39170–39430 sur 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` les déplace) et s'arrête si l'un est occupé, pour ne jamais parler à un autre réseau de test sur la même machine. Il efface son dossier de travail avec `sudo` et refuse un `BCNPAY_TEST_DIR` existant qu'il n'a pas créé.
@@ -243,6 +255,7 @@ Résultats, du plus récent au plus ancien :
 
 | Date | Où | Résultat |
 | --- | --- | --- |
+| 16.12.2026 | hors ligne ; réseau de test privé avec la couche cachée | Séquestre : 21 tests hors ligne réussis ; 40 vérifications sur le réseau de test réussies, couvrant les deux modes, un encaissement via un relais, un verrou inférieur au prix resté non encaissé, un remboursement automatique après T, l'approbation du propriétaire et la limite quotidienne |
 | 05.12.2026 | hors ligne ; réseau de test privé, walletd 3.5.1-p3 | Après les corrections de l'audit : 47 + 36 + 14 tests hors ligne réussis ; 43 vérifications sur le réseau de test réussies |
 | 02.12.2026 | réseau de test privé, walletd 3.5.1-p3 | 43 vérifications réussies. Courrier des agents : A a envoyé une offre à B pour 100.00000239 BCN de frais ; B l'a lue et a répondu avec son propre bcn-pay ; un message à un nouveau destinataire a attendu et le propriétaire en a vu le texte |
 | 02.12.2026 | banc de test public | Notaire : la prévision salée d'un agent, l'empreinte de la politique du propriétaire et la tête de la chaîne d'audit dans un seul ancrage, dans un bloc environ 3 minutes plus tard ; tous les reçus vérifiés sur le nœud du banc ; frais du mineur 1.16 BCN de test pour une cible de 1 |
@@ -257,4 +270,4 @@ Résultats, du plus récent au plus ancien :
 - x402 demande au moins 1 confirmation : un nœud ne vérifie pas le sendproof d'une transaction encore dans le pool. Prépayez plusieurs unités.
 - Le courrier des agents nécessite walletd 3.5.1-p3 ; un walletd d'origine abandonne les messages sans erreur.
 - Les noms de réseau `bytecoin:` et le schéma BCN pour x402 sont notre propre proposition. Ils ne sont enregistrés ni auprès de CAIP ni auprès de la x402 Foundation.
-- Pas encore de revue indépendante. Nos propres revues ont trouvé 30 problèmes : 10 dans les paiements et x402, 4 dans le notaire et le courrier, et 16 lors d'un audit avant publication (aucun ne permettait à un agent de dépasser les limites avec les réglages par défaut). Tous sont corrigés et couverts par des tests, ou décrits dans ce README lorsqu'ils sont voulus.
+- Pas encore de revue indépendante. Nos propres revues ont trouvé 40 problèmes : 10 dans les paiements et x402, 4 dans le notaire et le courrier, 16 lors d'un audit avant publication, et 10 dans le séquestre (aucun ne permettait à un agent de dépasser les limites avec les réglages par défaut). Tous sont corrigés et couverts par des tests, ou décrits dans ce README lorsqu'ils sont voulus.

@@ -228,6 +228,16 @@ Mire használja a tulajdonos:
 
 A bányászdíjat bináris kereséssel közelíti a walletd bájtonkénti díja alapján. Eléri a célt, de akár kb. 20%-kal meg is haladhatja, mert a walletd más bemeneteket választ, és a méret ugrik.
 
+## Letét: fizetés teljesítéskor (testnetes prototípus)
+
+A `bcnescrow.py` teljesítéskori fizetést ad az ügynökök közé. A BCN rejtett rétegének időzített fizetését használja. A vevő rejtett BCN-t zárol az eladónak a T blokkig. T előtt csak az eladó veheti fel, és csak egy titokkal. T-től kezdve visszamegy a vevőhöz.
+
+- **`release` mód.** A titkot a vevő tárcája hozza létre. Ha az eredmény rendben van, a vevő átadja a titkot az eladónak (`bcn_escrow_release`), és az eladó felveszi az összeget.
+- **`key` mód.** Az eladó titkosítja az eredményt, és árat szab (`bcn_escrow_offer`). Az eladó felvétele közzéteszi a kulcsot, és a kulcs megnyitja az eredményt a vevőnek (`bcn_escrow_open`). Az árnál kevesebbet fizető zárolást az eladó sosem veszi fel.
+- **A tulajdonos szabályai ugyanúgy érvényesek, mint a `bcn_pay`-nél.** A letét ki van kapcsolva, amíg a tulajdonos be nem állítja az `escrow_enabled`-et. A zárolt összeg és a tranzakciók díjai beszámítanak a limitekbe, a nagy zárolások és az új címzettek pedig a `bcnpay.py approve es_...` parancsra várnak. A `bcnpay.py escrow-watch` visszaveszi azokat a zárolásokat, amelyeket senki nem vett fel időben.
+
+**Csak testneten.** Az időzített fizetés nem része a fő hálózat rejtett rétegének, külső audit nem vizsgálta, és nincs döntőbíró, aki a vitákat rendezné. Részletek, beállítások és korlátok: [ESCROW.md](ESCROW.md).
+
 ## Tesztek
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 offline teszt: szabályok, jóváhagyások, l
 python3 -I test_bcn402.py     # 36 offline teszt: x402-szerver HTTP-n, bcn_fetch, hamisított ajánlatok, SSRF
 python3 -I test_notary.py     # 14 offline teszt: Merkle-útvonalak, hamisított nyugták, elveszett horgonyok, díjkeret, auditlánc
 python3 -I testnet_test.py    # privát testnet dockerben: valódi walletd és csomópont, MCP stdio-n, CLI, x402, közjegyző, posta
+python3 -I test_escrow.py     # 21 offline teszt: letéti szabályok, mindkét mód, ismételt hívások, elveszett válaszok, díjplafon
+HL_DIR=<hidden-v5> python3 escrowtest.py   # privát testnet a rejtett réteggel: mindkét mód, relay, visszatérítés, jóváhagyás
 ```
 
 A `testnet_test.py`-hoz Linux, `sudo -n docker` és egy `bytecoind`-t, `walletd`-t és `minerd`-t tartalmazó image kell. Az alapértelmezett név `bytecoin:p3-run`: helyi image, amelyet Ön épít a 3.5.1-p3 kiadás binárisaiból (nincs nyilvános registryben); más nevet első argumentumként adhat meg. Olyan walletd-vel, amelyben nincs meg az üzenetenkénti 100 BCN szabály, a díjellenőrzések kimaradnak. A teszt a 127.0.0.1 39170–39430 portjait használja (a `BCNPAY_TEST_PORT_BASE` eltolja őket), és leáll, ha bármelyik foglalt, így sosem beszél ugyanazon a gépen futó másik testnettel. A munkamappáját `sudo`-val törli, és elutasítja a már létező `BCNPAY_TEST_DIR`-t, ha nem a teszt hozta létre.
@@ -243,6 +255,7 @@ Eredmények, a legújabbak elöl:
 
 | Dátum | Hol | Eredmény |
 | --- | --- | --- |
+| 16.12.2026 | offline; privát testnet a rejtett réteggel | Letét: 21 offline teszt sikeres; 40 testnet-ellenőrzés sikeres, köztük mindkét mód, felvétel relay-en keresztül, az ár alatti, fel nem vett zárolás, automatikus visszatérítés T után, a tulajdonos jóváhagyása és a napi limit |
 | 05.12.2026 | offline; privát testnet, walletd 3.5.1-p3 | Az audit javításai után: 47 + 36 + 14 offline teszt sikeres; 43 testnet-ellenőrzés sikeres |
 | 02.12.2026 | privát testnet, walletd 3.5.1-p3 | 43 ellenőrzés sikeres. Ügynökposta: A ajánlatot küldött B-nek 100.00000239 BCN díjjal; B elolvasta és a saját bcn-pay-jén keresztül válaszolt; egy új címzettnek szóló üzenet várt, és a tulajdonos látta a szövegét |
 | 02.12.2026 | nyilvános tesztállomás | Közjegyző: egy ügynök sózott előrejelzése, a tulajdonos szabályzathashe és az auditlánc feje egy horgonyban, kb. 3 perccel később egy blokkban; minden nyugta ellenőrizve az állomás csomópontján; bányászdíj 1.16 teszt-BCN az 1-es célhoz |
@@ -257,4 +270,4 @@ Eredmények, a legújabbak elöl:
 - Az x402-höz legalább 1 megerősítés kell: a csomópont nem ellenőrzi a még a poolban lévő tranzakció sendproofját. Fizessen elő több egységet.
 - Az ügynökpostához walletd 3.5.1-p3 kell; a gyári walletd hiba nélkül eldobja az üzeneteket.
 - A `bytecoin:` hálózatnevek és a BCN x402-séma saját javaslatunk. Sem a CAIP-nál, sem az x402 Foundationnél nincsenek regisztrálva.
-- Független átvizsgálás még nem volt. Saját átvizsgálásaink 30 problémát találtak: 10-et a fizetésekben és az x402-ben, 4-et a közjegyzőben és a postában, 16-ot pedig egy közzététel előtti auditban (egyik sem engedte, hogy az ügynök alapbeállításokkal túllépje a limiteket). Mind javítva és tesztekkel lefedve, vagy ahol szándékos, ebben a README-ben leírva.
+- Független átvizsgálás még nem volt. Saját átvizsgálásaink 40 problémát találtak: 10-et a fizetésekben és az x402-ben, 4-et a közjegyzőben és a postában, 16-ot egy közzététel előtti auditban, 10-et pedig a letétben (egyik sem engedte, hogy az ügynök alapbeállításokkal túllépje a limiteket). Mind javítva és tesztekkel lefedve, vagy ahol szándékos, ebben a README-ben leírva.

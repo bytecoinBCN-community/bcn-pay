@@ -228,6 +228,16 @@ A che cosa serve al proprietario:
 
 La commissione del miner viene approssimata con una ricerca binaria sulla commissione per byte di walletd. Raggiunge l'obiettivo ma può superarlo fino a circa il 20%, perché walletd sceglie altri input e la dimensione cambia a salti.
 
+## Escrow: pagamento alla consegna (prototipo per la rete di test)
+
+`bcnescrow.py` aggiunge il pagamento alla consegna tra agenti. Usa il pagamento a tempo dello strato nascosto di BCN. L'acquirente blocca BCN nascosti per il venditore fino al blocco T. Prima di T solo il venditore può prenderli, e solo con un segreto. Da T in poi tornano all'acquirente.
+
+- **Modalità `release`.** Il segreto lo crea il wallet dell'acquirente. Quando il risultato è corretto, l'acquirente dà il segreto al venditore (`bcn_escrow_release`), e il venditore incassa.
+- **Modalità `key`.** Il venditore cifra il risultato e fissa un prezzo (`bcn_escrow_offer`). Incassando, il venditore pubblica la chiave, e la chiave apre il risultato per l'acquirente (`bcn_escrow_open`). Un blocco che paga meno del prezzo non viene mai incassato.
+- **Le regole del proprietario valgono come per `bcn_pay`.** L'escrow è disattivato finché il proprietario non imposta `escrow_enabled`. L'importo bloccato e le commissioni delle transazioni vettore contano per i limiti, e i blocchi grandi o i nuovi destinatari attendono `bcnpay.py approve es_...`. `bcnpay.py escrow-watch` riprende i blocchi che nessuno ha incassato in tempo.
+
+**Solo rete di test.** Il pagamento a tempo non fa parte dello strato nascosto della rete principale, non ha avuto audit esterni e nessun arbitro risolve le controversie. Dettagli, impostazioni e limiti in [ESCROW.md](ESCROW.md).
+
 ## Test
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 test offline: regole, approvazioni, limiti, p
 python3 -I test_bcn402.py     # 36 test offline: server x402 via HTTP, bcn_fetch, offerte contraffatte, SSRF
 python3 -I test_notary.py     # 14 test offline: percorsi di Merkle, ricevute contraffatte, ancoraggi persi, budget commissioni, catena di audit
 python3 -I testnet_test.py    # rete di test privata in docker: walletd e nodo veri, MCP via stdio, CLI, x402, notaio, posta
+python3 -I test_escrow.py     # 21 test offline: regole dell'escrow, entrambe le modalità, chiamate ripetute, risposte perse, tetto commissioni
+HL_DIR=<hidden-v5> python3 escrowtest.py   # rete di test privata con lo strato nascosto: entrambe le modalità, relay, rimborso, approvazione
 ```
 
 `testnet_test.py` richiede Linux, `sudo -n docker` e un'immagine con `bytecoind`, `walletd` e `minerd`. Il nome predefinito è `bytecoin:p3-run`: un'immagine locale che costruite voi dai binari della release 3.5.1-p3 (non è su alcun registro pubblico); passate un altro nome come primo argomento. Con un walletd senza la regola dei 100 BCN per messaggio, i controlli sulle commissioni vengono saltati. Il test usa le porte 39170–39430 su 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` le sposta) e si ferma se una è occupata, così non parla mai con un'altra rete di test sulla stessa macchina. Cancella la sua cartella di lavoro con `sudo` e rifiuta un `BCNPAY_TEST_DIR` esistente che non ha creato lui.
@@ -243,6 +255,7 @@ Risultati, dal più recente:
 
 | Data | Dove | Risultato |
 | --- | --- | --- |
+| 16.12.2026 | offline; rete di test privata con lo strato nascosto | Escrow: 21 test offline superati; 40 controlli sulla rete di test superati, che coprono entrambe le modalità, un incasso tramite relay, un blocco sotto il prezzo rimasto non incassato, un rimborso automatico dopo T, l'approvazione del proprietario e il limite giornaliero |
 | 05.12.2026 | offline; rete di test privata, walletd 3.5.1-p3 | Dopo le correzioni dell'audit: 47 + 36 + 14 test offline superati; 43 controlli sulla rete di test superati |
 | 02.12.2026 | rete di test privata, walletd 3.5.1-p3 | 43 controlli superati. Posta degli agenti: A ha inviato a B un'offerta con 100.00000239 BCN di commissione; B l'ha letta e ha risposto con il proprio bcn-pay; un messaggio a un nuovo destinatario ha atteso e il proprietario ne ha visto il testo |
 | 02.12.2026 | banco di prova pubblico | Notaio: la previsione salata di un agente, l'hash della policy del proprietario e la testa della catena di audit in un solo ancoraggio, in un blocco circa 3 minuti dopo; tutte le ricevute verificate sul nodo del banco; commissione del miner 1.16 BCN di test per un obiettivo di 1 |
@@ -257,4 +270,4 @@ Risultati, dal più recente:
 - x402 richiede almeno 1 conferma: un nodo non verifica il sendproof di una transazione ancora nel pool. Prepagate più unità.
 - La posta degli agenti richiede walletd 3.5.1-p3; un walletd originale scarta i messaggi senza errori.
 - I nomi di rete `bytecoin:` e lo schema BCN per x402 sono una nostra proposta. Non sono registrati presso CAIP né presso la x402 Foundation.
-- Ancora nessuna revisione indipendente. Le nostre revisioni hanno trovato 30 problemi: 10 nei pagamenti e in x402, 4 nel notaio e nella posta, e 16 in un audit prima della pubblicazione (nessuno permetteva a un agente di superare i limiti con le impostazioni predefinite). Tutti sono corretti e coperti da test, o descritti in questo README dove sono voluti.
+- Ancora nessuna revisione indipendente. Le nostre revisioni hanno trovato 40 problemi: 10 nei pagamenti e in x402, 4 nel notaio e nella posta, 16 in un audit prima della pubblicazione e 10 nell'escrow (nessuno permetteva a un agente di superare i limiti con le impostazioni predefinite). Tutti sono corretti e coperti da test, o descritti in questo README dove sono voluti.

@@ -228,6 +228,16 @@ Sahibi ne için kullanır:
 
 Madenci ücreti walletd'nin bayt başına ücreti üzerinde ikili arama ile yaklaşık bulunur. Hedefe ulaşır, ancak walletd başka girdiler seçtiği ve boyut sıçradığı için yaklaşık %20'ye kadar aşabilir.
 
+## Emanet: teslimatta ödeme (test ağı prototipi)
+
+`bcnescrow.py` ajanlar arasına teslimatta ödeme ekler. BCN gizli katmanının zamanlı ödemesini kullanır. Alıcı, gizli BCN'yi satıcı için T bloğuna kadar kilitler. T'den önce onları yalnızca satıcı alabilir, o da yalnızca bir sırla. T'den itibaren alıcıya geri dönerler.
+
+- **`release` modu.** Sırrı alıcının cüzdanı üretir. Sonuç doğruysa alıcı sırrı satıcıya verir (`bcn_escrow_release`) ve satıcı parayı talep eder.
+- **`key` modu.** Satıcı sonucu şifreler ve bir fiyat belirler (`bcn_escrow_offer`). Satıcının talebi anahtarı yayımlar ve anahtar sonucu alıcı için açar (`bcn_escrow_open`). Fiyattan az ödeyen bir kilit asla talep edilmez.
+- **Sahibin kuralları `bcn_pay` için olduğu gibi geçerlidir.** Sahibi `escrow_enabled` ayarını açana kadar emanet kapalıdır. Kilitlenen tutar ve işlem ücretleri limitlere sayılır; büyük kilitler veya yeni alıcılar `bcnpay.py approve es_...` bekler. `bcnpay.py escrow-watch`, kimsenin zamanında talep etmediği kilitleri geri alır.
+
+**Yalnızca test ağında.** Zamanlı ödeme ana ağın gizli katmanının bir parçası değildir, harici bir denetimden geçmemiştir ve anlaşmazlıkları çözen bir hakem yoktur. Ayrıntılar, ayarlar ve sınırlar [ESCROW.md](ESCROW.md) içindedir.
+
 ## Testler
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 çevrimdışı test: kurallar, onaylar, limit
 python3 -I test_bcn402.py     # 36 çevrimdışı test: HTTP üzerinden x402 sunucusu, bcn_fetch, sahte teklifler, SSRF
 python3 -I test_notary.py     # 14 çevrimdışı test: Merkle yolları, sahte makbuzlar, kayıp çapalar, ücret bütçesi, denetim zinciri
 python3 -I testnet_test.py    # docker içinde özel test ağı: gerçek walletd ve düğüm, stdio üzerinden MCP, CLI, x402, noter, posta
+python3 -I test_escrow.py     # 21 çevrimdışı test: emanet kuralları, iki mod, tekrarlanan çağrılar, kayıp yanıtlar, ücret tavanı
+HL_DIR=<hidden-v5> python3 escrowtest.py   # gizli katmanlı özel test ağı: iki mod, aktarıcı (relay), iade, onay
 ```
 
 `testnet_test.py` Linux, `sudo -n docker` ve `bytecoind`, `walletd`, `minerd` içeren bir imaj gerektirir. Varsayılan ad `bytecoin:p3-run`'dır: 3.5.1-p3 sürümünün ikili dosyalarından kendinizin oluşturduğu yerel bir imaj (hiçbir herkese açık kayıt deposunda yoktur); başka bir adı ilk argüman olarak verin. Mesaj başına 100 BCN kuralı olmayan bir walletd ile ücret denetimleri atlanır. Test 127.0.0.1 üzerinde 39170–39430 portlarını kullanır (`BCNPAY_TEST_PORT_BASE` bunları kaydırır) ve herhangi biri doluysa durur; böylece aynı makinedeki başka bir test ağıyla asla konuşmaz. Çalışma klasörünü `sudo` ile siler ve var olan ama testin oluşturmadığı bir `BCNPAY_TEST_DIR`'i reddeder.
@@ -243,6 +255,7 @@ Sonuçlar, en yenisi önce:
 
 | Tarih | Nerede | Sonuç |
 | --- | --- | --- |
+| 16.12.2026 | çevrimdışı; gizli katmanlı özel test ağı | Emanet: 21 çevrimdışı test geçti; 40 test ağı denetimi geçti: iki mod, bir aktarıcı (relay) üzerinden talep, fiyatın altında kalıp talep edilmeyen bir kilit, T'den sonra otomatik iade, sahibin onayı ve günlük limit |
 | 05.12.2026 | çevrimdışı; özel test ağı, walletd 3.5.1-p3 | Denetim düzeltmelerinden sonra: 47 + 36 + 14 çevrimdışı test geçti; 43 test ağı denetimi geçti |
 | 02.12.2026 | özel test ağı, walletd 3.5.1-p3 | 43 denetim geçti. Ajan postası: A, B'ye 100.00000239 BCN ücretle bir teklif gönderdi; B onu okudu ve kendi bcn-pay'i üzerinden yanıtladı; yeni alıcıya giden mesaj bekledi ve sahibi metnini gördü |
 | 02.12.2026 | herkese açık test ortamı | Noter: bir ajanın tuzlanmış tahmini, sahibin politika hash'i ve denetim zincirinin başı tek bir çapada, yaklaşık 3 dakika sonra bir blokta; tüm makbuzlar ortamın düğümünde doğrulandı; 1 hedefi için madenci ücreti 1.16 test BCN |
@@ -257,4 +270,4 @@ Sonuçlar, en yenisi önce:
 - x402 en az 1 onay gerektirir: düğüm havuzda bekleyen bir işlemin sendproof'unu doğrulamaz. Birkaç birimi önceden ödeyin.
 - Ajan postası walletd 3.5.1-p3 gerektirir; orijinal walletd mesajları hata vermeden atar.
 - `bytecoin:` ağ adları ve x402 için BCN şeması bizim önerimizdir. Ne CAIP'te ne de x402 Foundation'da kayıtlıdır.
-- Henüz bağımsız bir inceleme yok. Kendi incelemelerimiz 30 sorun buldu: ödemelerde ve x402'de 10, noter ve postada 4, yayın öncesi denetimde 16 (hiçbiri varsayılan ayarlarla bir ajanın limitleri aşmasına izin vermiyordu). Hepsi düzeltildi ve testlerle kapsandı, ya da bilinçli tasarım olanlar bu README'de açıklandı.
+- Henüz bağımsız bir inceleme yok. Kendi incelemelerimiz 40 sorun buldu: ödemelerde ve x402'de 10, noter ve postada 4, yayın öncesi denetimde 16, emanette 10 (hiçbiri varsayılan ayarlarla bir ajanın limitleri aşmasına izin vermiyordu). Hepsi düzeltildi ve testlerle kapsandı, ya da bilinçli tasarım olanlar bu README'de açıklandı.

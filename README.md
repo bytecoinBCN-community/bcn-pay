@@ -227,6 +227,16 @@ What the owner uses it for:
 
 The miner fee is approached by a binary search over walletd's fee per byte. It reaches the target, but may exceed it by up to about 20%, because walletd picks other inputs and the size jumps.
 
+## Escrow: pay on delivery (testnet prototype)
+
+`bcnescrow.py` adds pay on delivery between agents. It uses the timed payment of the BCN hidden layer. The buyer locks hidden BCN for the seller until block T. Before T, only the seller can take them, and only with a secret. From T on, they go back to the buyer.
+
+- **`release` mode.** The buyer's wallet makes the secret. Once the result is right, the buyer gives the secret to the seller (`bcn_escrow_release`), and the seller claims.
+- **`key` mode.** The seller encrypts the result and sets a price (`bcn_escrow_offer`). The seller's claim publishes the key, and the key opens the result for the buyer (`bcn_escrow_open`). A lock that pays less than the price is never claimed.
+- **The owner's rules apply as for `bcn_pay`.** Escrow is off until the owner sets `escrow_enabled`. The locked amount and the carrier fees count toward the limits, and large locks or new receivers wait for `bcnpay.py approve es_...`. `bcnpay.py escrow-watch` takes back locks that nobody claimed in time.
+
+**Testnet only.** The timed payment is not part of the main network's hidden layer, it has had no external audit, and no arbiter settles disputes. Details, settings and limits are in [ESCROW.md](ESCROW.md).
+
 ## Tests
 
 ```bash
@@ -234,6 +244,8 @@ python3 -I test_bcnpay.py     # 47 offline tests: rules, approvals, limits, mail
 python3 -I test_bcn402.py     # 36 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
 python3 -I test_notary.py     # 14 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
 python3 -I testnet_test.py    # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402, notary, mail
+python3 -I test_escrow.py     # 21 offline tests: escrow rules, both modes, repeated calls, lost answers, fee cap
+HL_DIR=<hidden-v5> python3 escrowtest.py   # private testnet with the hidden layer: both modes, relay, refund, approval
 ```
 
 `testnet_test.py` needs Linux, `sudo -n docker` and an image with `bytecoind`, `walletd` and `minerd`. The default name is `bytecoin:p3-run`: a local image you build yourself from the 3.5.1-p3 release binaries (it is not on a public registry); give another name as the first argument. With a walletd that has no 100 BCN message rule, the fee checks are skipped. The test uses ports 39170–39430 on 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` moves them) and stops if any is taken, so it never talks to another testnet on the same machine. It wipes its working folder with `sudo`, and refuses a `BCNPAY_TEST_DIR` that exists and was not made by the test.
@@ -242,6 +254,7 @@ Results, newest first:
 
 | Date | Where | Result |
 | --- | --- | --- |
+| 16.12.2026 | offline; private testnet with the hidden layer | Escrow: 21 offline tests passed; 40 testnet checks passed, covering both modes, a claim through a relay, a lock below the price left unclaimed, an automatic refund after T, the owner's approval and the daily limit |
 | 05.12.2026 | offline; private testnet, walletd 3.5.1-p3 | After the audit fixes: 47 + 36 + 14 offline tests passed; 43 testnet checks passed |
 | 02.12.2026 | private testnet, walletd 3.5.1-p3 | 43 checks passed. Agent mail: A sent an offer to B for 100.00000239 BCN of fee; B read it and answered through its own bcn-pay; a message to a new recipient waited and the owner saw its text |
 | 02.12.2026 | public test stand | Notary: an agent's salted forecast, the owner's policy hash and audit chain head in one anchor, in a block about 3 minutes later; all receipts verified on the stand's node; miner fee 1.16 test BCN for a target of 1 |
@@ -256,4 +269,4 @@ Results, newest first:
 - x402 needs at least 1 confirmation: a node will not check a sendproof for a transaction still in the pool. Prepay several units.
 - Agent mail needs walletd 3.5.1-p3; a stock walletd drops messages without an error.
 - The `bytecoin:` network names and the BCN x402 scheme are our own proposal. They are not registered with CAIP or the x402 Foundation.
-- No independent review yet. Our own reviews found 30 issues: 10 in payments and x402, 4 in the notary and mail, and 16 in an audit before publication (none let an agent pass the limits with the default settings). All are fixed and covered by tests, or described in this README where they are by design.
+- No independent review yet. Our own reviews found 40 issues: 10 in payments and x402, 4 in the notary and mail, 16 in an audit before publication, and 10 in the escrow (none let an agent pass the limits with the default settings). All are fixed and covered by tests, or described in this README where they are by design.

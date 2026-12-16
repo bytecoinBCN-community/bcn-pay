@@ -228,6 +228,16 @@ Chủ sở hữu dùng nó để:
 
 Phí thợ đào được tìm bằng tìm kiếm nhị phân trên phí mỗi byte của walletd. Nó đạt mục tiêu nhưng có thể vượt tới khoảng 20%, vì walletd chọn đầu vào khác và kích thước nhảy bậc.
 
+## Ký quỹ: trả tiền khi giao hàng (nguyên mẫu trên mạng thử nghiệm)
+
+`bcnescrow.py` thêm hình thức trả tiền khi giao hàng giữa các tác tử. Nó dùng khoản thanh toán hẹn giờ của lớp ẩn BCN. Người mua khóa BCN ẩn cho người bán cho tới khối T. Trước T, chỉ người bán lấy được số tiền đó, và chỉ khi có bí mật. Từ T trở đi, tiền quay về người mua.
+
+- **Chế độ `release`.** Ví của người mua tạo bí mật. Khi kết quả đúng, người mua trao bí mật cho người bán (`bcn_escrow_release`), và người bán nhận tiền.
+- **Chế độ `key`.** Người bán mã hóa kết quả và đặt giá (`bcn_escrow_offer`). Khi người bán nhận tiền, khóa được công bố, và khóa đó mở kết quả cho người mua (`bcn_escrow_open`). Khoản khóa trả ít hơn giá sẽ không bao giờ được nhận.
+- **Quy tắc của chủ sở hữu áp dụng như với `bcn_pay`.** Ký quỹ bị tắt cho đến khi chủ sở hữu đặt `escrow_enabled`. Số tiền bị khóa và phí của các giao dịch mang (carrier) được tính vào hạn mức, còn khoản khóa lớn hoặc người nhận mới phải chờ `bcnpay.py approve es_...`. `bcnpay.py escrow-watch` lấy lại các khoản khóa không ai nhận kịp thời.
+
+**Chỉ trên mạng thử nghiệm.** Khoản thanh toán hẹn giờ không thuộc lớp ẩn của mạng chính, chưa được kiểm toán độc lập, và không có trọng tài giải quyết tranh chấp. Chi tiết, thiết lập và hạn mức có trong [ESCROW.md](ESCROW.md).
+
 ## Kiểm thử
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 bài kiểm thử ngoại tuyến: quy tắc,
 python3 -I test_bcn402.py     # 36 bài kiểm thử ngoại tuyến: máy chủ x402 qua HTTP, bcn_fetch, lời chào giả mạo, SSRF
 python3 -I test_notary.py     # 14 bài kiểm thử ngoại tuyến: đường Merkle, biên nhận giả, neo bị mất, ngân sách phí, chuỗi kiểm toán
 python3 -I testnet_test.py    # mạng thử nghiệm riêng trong docker: walletd và nút thật, MCP qua stdio, CLI, x402, công chứng, thư
+python3 -I test_escrow.py     # 21 bài kiểm thử ngoại tuyến: quy tắc ký quỹ, cả hai chế độ, gọi lặp lại, câu trả lời bị mất, trần phí
+HL_DIR=<hidden-v5> python3 escrowtest.py   # mạng thử nghiệm riêng có lớp ẩn: cả hai chế độ, relay, hoàn tiền, phê duyệt
 ```
 
 `testnet_test.py` cần Linux, `sudo -n docker` và một image có `bytecoind`, `walletd` và `minerd`. Tên mặc định là `bytecoin:p3-run`: image cục bộ bạn tự dựng từ các tệp nhị phân của bản 3.5.1-p3 (không có trên registry công khai nào); truyền tên khác làm đối số đầu tiên. Với walletd không có quy tắc 100 BCN mỗi tin nhắn, phần kiểm tra phí được bỏ qua. Bài kiểm thử dùng cổng 39170–39430 trên 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` dịch chuyển chúng) và dừng nếu có cổng bị chiếm, để không bao giờ nói chuyện với mạng thử nghiệm khác trên cùng máy. Nó xóa thư mục làm việc của mình bằng `sudo`, và từ chối `BCNPAY_TEST_DIR` đã tồn tại mà không do nó tạo.
@@ -243,6 +255,7 @@ Kết quả, mới nhất trước:
 
 | Ngày | Ở đâu | Kết quả |
 | --- | --- | --- |
+| 16.12.2026 | ngoại tuyến; mạng thử nghiệm riêng có lớp ẩn | Ký quỹ: 21 bài ngoại tuyến đạt; 40 phép kiểm trên mạng thử nghiệm đạt, gồm cả hai chế độ, nhận tiền qua relay, khoản khóa dưới giá không được nhận, hoàn tiền tự động sau T, phê duyệt của chủ sở hữu và hạn mức ngày |
 | 05.12.2026 | ngoại tuyến; mạng thử nghiệm riêng, walletd 3.5.1-p3 | Sau các bản sửa của đợt kiểm toán: 47 + 36 + 14 bài ngoại tuyến đạt; 43 phép kiểm trên mạng thử nghiệm đạt |
 | 02.12.2026 | mạng thử nghiệm riêng, walletd 3.5.1-p3 | 43 phép kiểm đạt. Thư của tác tử: A gửi B một lời chào với phí 100.00000239 BCN; B đọc và trả lời qua bcn-pay của mình; tin nhắn tới người nhận mới phải chờ và chủ sở hữu thấy nội dung |
 | 02.12.2026 | trạm thử nghiệm công khai | Công chứng: dự báo có muối của một tác tử, hash chính sách của chủ sở hữu và đầu chuỗi kiểm toán trong một lần neo, vào khối sau khoảng 3 phút; mọi biên nhận được kiểm tra trên nút của trạm; phí thợ đào 1.16 BCN thử nghiệm cho mục tiêu 1 |
@@ -257,4 +270,4 @@ Kết quả, mới nhất trước:
 - x402 cần ít nhất 1 xác nhận: nút không kiểm tra sendproof của giao dịch còn trong pool. Hãy trả trước nhiều đơn vị.
 - Thư của tác tử cần walletd 3.5.1-p3; walletd gốc bỏ tin nhắn mà không báo lỗi.
 - Tên mạng `bytecoin:` và sơ đồ BCN cho x402 là đề xuất của riêng chúng tôi. Chúng chưa được đăng ký với CAIP hay x402 Foundation.
-- Chưa có đánh giá độc lập. Các đợt rà soát của chúng tôi tìm thấy 30 vấn đề: 10 trong thanh toán và x402, 4 trong công chứng và thư, và 16 trong đợt kiểm toán trước khi phát hành (không vấn đề nào cho phép tác tử vượt hạn mức với thiết lập mặc định). Tất cả đã được sửa và có kiểm thử, hoặc được mô tả trong README này nếu là chủ ý thiết kế.
+- Chưa có đánh giá độc lập. Các đợt rà soát của chúng tôi tìm thấy 40 vấn đề: 10 trong thanh toán và x402, 4 trong công chứng và thư, 16 trong đợt kiểm toán trước khi phát hành, và 10 trong ký quỹ (không vấn đề nào cho phép tác tử vượt hạn mức với thiết lập mặc định). Tất cả đã được sửa và có kiểm thử, hoặc được mô tả trong README này nếu là chủ ý thiết kế.

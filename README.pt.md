@@ -228,6 +228,16 @@ Para que o usa o proprietário:
 
 A taxa do minerador é aproximada por pesquisa binária sobre a taxa por byte do walletd. Atinge o alvo, mas pode excedê-lo até cerca de 20 %, porque o walletd escolhe outras entradas e o tamanho dá saltos.
 
+## Escrow: pagamento na entrega (protótipo para a rede de testes)
+
+`bcnescrow.py` acrescenta o pagamento na entrega entre agentes. Usa o pagamento com prazo da camada oculta do BCN. O comprador bloqueia BCN ocultos para o vendedor até ao bloco T. Antes de T, só o vendedor os pode levantar, e só com um segredo. A partir de T, voltam para o comprador.
+
+- **Modo `release`.** A carteira do comprador cria o segredo. Quando o resultado está certo, o comprador dá o segredo ao vendedor (`bcn_escrow_release`), e o vendedor levanta.
+- **Modo `key`.** O vendedor cifra o resultado e fixa um preço (`bcn_escrow_offer`). Ao levantar, o vendedor publica a chave, e a chave abre o resultado para o comprador (`bcn_escrow_open`). Um bloqueio que paga menos do que o preço nunca é levantado.
+- **As regras do proprietário aplicam-se como no `bcn_pay`.** O escrow está desligado até o proprietário definir `escrow_enabled`. O montante bloqueado e as taxas das transações portadoras contam para os limites, e os bloqueios grandes ou os destinatários novos esperam por `bcnpay.py approve es_...`. `bcnpay.py escrow-watch` recupera os bloqueios que ninguém levantou a tempo.
+
+**Apenas na rede de testes.** O pagamento com prazo não faz parte da camada oculta da rede principal, não teve auditoria externa e nenhum árbitro resolve disputas. Detalhes, definições e limitações em [ESCROW.md](ESCROW.md).
+
 ## Testes
 
 ```bash
@@ -235,6 +245,8 @@ python3 -I test_bcnpay.py     # 47 testes offline: regras, aprovações, limites
 python3 -I test_bcn402.py     # 36 testes offline: servidor x402 por HTTP, bcn_fetch, ofertas forjadas, SSRF
 python3 -I test_notary.py     # 14 testes offline: caminhos de Merkle, recibos forjados, âncoras perdidas, orçamento de taxas, cadeia de auditoria
 python3 -I testnet_test.py    # rede de testes privada em docker: walletd e nó reais, MCP por stdio, CLI, x402, notário, correio
+python3 -I test_escrow.py     # 21 testes offline: regras do escrow, ambos os modos, chamadas repetidas, respostas perdidas, teto de taxa
+HL_DIR=<hidden-v5> python3 escrowtest.py   # rede de testes privada com a camada oculta: ambos os modos, relay, reembolso, aprovação
 ```
 
 `testnet_test.py` precisa de Linux, `sudo -n docker` e de uma imagem com `bytecoind`, `walletd` e `minerd`. O nome predefinido é `bytecoin:p3-run`: uma imagem local que constrói a partir dos binários da versão 3.5.1-p3 (não está em nenhum registo público); indique outro nome como primeiro argumento. Com um walletd sem a regra de 100 BCN por mensagem, as verificações de taxa são saltadas. O teste usa as portas 39170–39430 em 127.0.0.1 (`BCNPAY_TEST_PORT_BASE` desloca-as) e para se alguma estiver ocupada, para nunca falar com outra rede de testes na mesma máquina. Apaga a sua pasta de trabalho com `sudo` e recusa um `BCNPAY_TEST_DIR` existente que não tenha criado.
@@ -243,6 +255,7 @@ Resultados, os mais recentes primeiro:
 
 | Data | Onde | Resultado |
 | --- | --- | --- |
+| 16.12.2026 | offline; rede de testes privada com a camada oculta | Escrow: 21 testes offline passaram; 40 verificações na rede de testes passaram, cobrindo ambos os modos, um levantamento através de um relay, um bloqueio abaixo do preço que ficou por levantar, um reembolso automático após T, a aprovação do proprietário e o limite diário |
 | 05.12.2026 | offline; rede de testes privada, walletd 3.5.1-p3 | Após as correções da auditoria: 47 + 36 + 14 testes offline passaram; 43 verificações na rede de testes passaram |
 | 02.12.2026 | rede de testes privada, walletd 3.5.1-p3 | 43 verificações passaram. Correio dos agentes: A enviou a B uma oferta com 100.00000239 BCN de taxa; B leu-a e respondeu pelo seu próprio bcn-pay; uma mensagem para um destinatário novo esperou e o proprietário viu o texto |
 | 02.12.2026 | bancada de testes pública | Notário: a previsão com sal de um agente, o hash da política do proprietário e a cabeça da cadeia de auditoria numa só âncora, num bloco cerca de 3 minutos depois; todos os recibos verificados no nó da bancada; taxa do minerador 1.16 BCN de teste para um alvo de 1 |
@@ -257,4 +270,4 @@ Resultados, os mais recentes primeiro:
 - O x402 precisa de pelo menos 1 confirmação: um nó não verifica o sendproof de uma transação ainda no pool. Pré-pague várias unidades.
 - O correio dos agentes requer walletd 3.5.1-p3; um walletd original descarta as mensagens sem erro.
 - Os nomes de rede `bytecoin:` e o esquema BCN para x402 são a nossa própria proposta. Não estão registados na CAIP nem na x402 Foundation.
-- Ainda não há revisão independente. As nossas próprias revisões encontraram 30 problemas: 10 nos pagamentos e no x402, 4 no notário e no correio, e 16 numa auditoria antes da publicação (nenhum permitia a um agente ultrapassar os limites com as definições predefinidas). Todos estão corrigidos e cobertos por testes, ou descritos neste README quando são intencionais.
+- Ainda não há revisão independente. As nossas próprias revisões encontraram 40 problemas: 10 nos pagamentos e no x402, 4 no notário e no correio, 16 numa auditoria antes da publicação e 10 no escrow (nenhum permitia a um agente ultrapassar os limites com as definições predefinidas). Todos estão corrigidos e cobertos por testes, ou descritos neste README quando são intencionais.
