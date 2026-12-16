@@ -20,12 +20,25 @@ Python 3.8+, standard library only.
   bcnpay.py -c config.json verify-log              check the audit log's hash chain
   bcnpay.py -c config.json anchor [NOTARY_URL]     timestamp the policy hash and the audit chain head (cron)
   bcnpay.py -c config.json receipt HASH [NOTARY]   fetch and verify a notary receipt
+  bcnpay.py -c config.json escrow [ID]             escrows on the hidden layer (bcnescrow.py, testnet)
+  bcnpay.py -c config.json escrow-watch [SECONDS]  resend dropped records, take back unclaimed locks (cron/timer)
 
 Copyright (C) 2026 Bytecoin Community. License: LGPL-3.0 (see LICENSE and COPYING).
 """
 import base64, contextlib, http.client, ipaddress, json, os, re, secrets, socket, sqlite3, ssl, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
 from decimal import Decimal, InvalidOperation
+
+sys.modules.setdefault("bcnpay", sys.modules[__name__])   # run as a script, bcnescrow still shares these classes
+
+
+def _escrow_module():
+    """bcnescrow.py from this program's own folder (python -I does not put the script's folder on sys.path)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.append(here)
+    import bcnescrow
+    return bcnescrow
 
 VERSION = "0.1.0"
 ATOMIC = 10 ** 8                      # 1 BCN = 100,000,000 atomic units
@@ -174,6 +187,14 @@ CREATE TABLE IF NOT EXISTS x402 (
 CREATE TABLE IF NOT EXISTS notes (
   hash TEXT PRIMARY KEY, created REAL NOT NULL, label TEXT, salted INTEGER NOT NULL, salt TEXT, notary TEXT NOT NULL,
   status TEXT NOT NULL, receipt TEXT);
+CREATE TABLE IF NOT EXISTS escrows (
+  id TEXT PRIMARY KEY, created REAL NOT NULL, role TEXT NOT NULL, mode TEXT NOT NULL, address TEXT,
+  amount INTEGER NOT NULL, blocks INTEGER, lock_id TEXT, t_block INTEGER, hx TEXT, secret TEXT, terms TEXT,
+  terms_hash TEXT, reason TEXT, request_key TEXT UNIQUE, status TEXT NOT NULL, why TEXT, decided_by TEXT,
+  decided_at REAL, sent_at REAL, released_at REAL, ended_at REAL, revealed TEXT, content_hash TEXT, price INTEGER);
+CREATE TABLE IF NOT EXISTS escrow_spend (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, escrow TEXT NOT NULL, kind TEXT NOT NULL, at REAL NOT NULL,
+  amount INTEGER NOT NULL);
 """
 
 
@@ -214,6 +235,8 @@ class Store:
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(payments)").fetchall()}
         if "message" not in cols:                       # databases from before agent mail
             self.db.execute("ALTER TABLE payments ADD COLUMN message TEXT")
+        if "price" not in {r[1] for r in self.db.execute("PRAGMA table_info(escrows)").fetchall()}:
+            self.db.execute("ALTER TABLE escrows ADD COLUMN price INTEGER")   # escrow test databases of 16.12.2026
         self.lock = threading.RLock()     # one connection, shared by threads in this process
 
     @contextlib.contextmanager
@@ -307,7 +330,9 @@ class Store:
     def spent_last_day(self, now):
         rows = self.q("SELECT COALESCE(SUM(amount + COALESCE(fee, 0)), 0) AS s FROM payments "
                       "WHERE status IN (?, ?) AND sent_at > ?", (*SPENDING, now - DAY))
-        return int(rows[0]["s"])
+        # escrow: locked amounts and the BCN carrier fees of lock, claim and refund records (bcnescrow)
+        esc = self.q("SELECT COALESCE(SUM(amount), 0) AS s FROM escrow_spend WHERE at > ?", (now - DAY,))
+        return int(rows[0]["s"]) + int(esc[0]["s"])
 
     def payment(self, pid):
         rows = self.q("SELECT * FROM payments WHERE id = ?", (pid,))
@@ -361,7 +386,9 @@ class BcnPay:
         info = self.wallet.call("get_wallet_info")
         now = self.now()
         spent = self.store.spent_last_day(now)
-        waiting = self.store.q("SELECT COUNT(*) AS n FROM payments WHERE status = 'pending'")[0]["n"]
+        self.expire_old()
+        waiting = self.store.q("SELECT (SELECT COUNT(*) FROM payments WHERE status = 'pending') + "
+                               "(SELECT COUNT(*) FROM escrows WHERE status = 'pending') AS n")[0]["n"]
         return {
             "address": self.address(), "wallet_type": info.get("wallet_type"), "view_only": bool(info.get("view_only")),
             "net": info.get("net"), "height": top, "network_height": known, "synced": top + 5 >= known,
@@ -372,6 +399,7 @@ class BcnPay:
                        "known_recipients": len(self.cfg["allowlist"])},
             "spent_last_24h_bcn": bcn(spent), "left_today_bcn": bcn(max(0, self.max_day - spent)),
             "waiting_for_approval": waiting,
+            "escrow_enabled": bool(self.cfg.get("escrow_enabled")),
             "policy_hash": self.policy_hash(),
             "policy_anchored": self._anchored("policy", self.policy_hash()),
             "audit_head": self.store.audit_head(),
@@ -380,6 +408,9 @@ class BcnPay:
     def policy_hash(self):
         """SHA-256 of the owner's rules in canonical JSON. Anchored with a notary, it proves which rules applied when."""
         rules = {k: self.cfg.get(k) for k in POLICY_KEYS}
+        if self.cfg.get("escrow_enabled"):      # only then: configs without escrow keep the hash they had
+            bcnescrow = _escrow_module()
+            rules.update({k: self.cfg.get(k, bcnescrow.DEFAULTS[k]) for k in bcnescrow.POLICY_KEYS})
         return sha256hex(json.dumps(rules, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
 
     def _anchored(self, label, h):
@@ -459,8 +490,9 @@ class BcnPay:
                     waiting = []                # only a message with no money skips the new-recipient approval
                 if waiting and not refusal:
                     ttl = float(self.cfg["approval_ttl_hours"]) * 3600
-                    n = self.store.q("SELECT COUNT(*) AS n FROM payments WHERE status = 'pending' AND created >= ?",
-                                     (now - ttl,))[0]["n"]
+                    n = self.store.q("SELECT (SELECT COUNT(*) FROM payments WHERE status = 'pending' AND created >= ?)"
+                                     " + (SELECT COUNT(*) FROM escrows WHERE status = 'pending' AND created >= ?) AS n",
+                                     (now - ttl, now - ttl))[0]["n"]
                     if n >= int(self.cfg["max_pending"]):
                         refusal = (f"{n} payments already wait for the owner's approval; no more are accepted "
                                    "until the owner approves or rejects them")
@@ -634,12 +666,25 @@ class BcnPay:
                                 (self.now() - ttl,))
             for r in rows:
                 self.store.q("UPDATE payments SET status = 'expired' WHERE id = ?", (r["id"],))
-        for r in rows:
+            esc = self.store.q("SELECT id FROM escrows WHERE status = 'pending' AND created < ?", (self.now() - ttl,))
+            for r in esc:
+                self.store.q("UPDATE escrows SET status = 'expired' WHERE id = ?", (r["id"],))
+        for r in rows + esc:
             self.store.audit("expired", id=r["id"])
 
     # -- decisions by a person (CLI only, never an MCP tool)
 
+    @property
+    def escrow(self):
+        """Pay on delivery on the hidden layer (bcnescrow.py), made on first use."""
+        if getattr(self, "_escrow", None) is None:
+            bcnescrow = _escrow_module()
+            self._escrow = bcnescrow.Escrow(self)
+        return self._escrow
+
     def approve(self, pid, who="owner"):
+        if str(pid).startswith("es_"):
+            return self.escrow.approve(pid, who=who)
         self.expire_old()
         with self.store.tx():
             p = self.store.payment(pid)
@@ -676,6 +721,8 @@ class BcnPay:
         return self.view(self._send(pid, decided_by=who))
 
     def reject(self, pid, why="", who="owner"):
+        if str(pid).startswith("es_"):
+            return self.escrow.reject(pid, why, who=who)
         with self.store.tx():
             p = self.store.payment(pid)
             if not p or p["status"] != "pending":
@@ -690,7 +737,8 @@ class BcnPay:
         rows = self.store.q("SELECT * FROM payments WHERE status = 'pending' ORDER BY created")
         # the owner sees the full message: an agent must not be able to send data out unseen
         return [dict(self.view(r), reason=r["reason"], memo=r["memo"],
-                     **({"message": r["message"]} if r.get("message") else {})) for r in rows]
+                     **({"message": r["message"]} if r.get("message") else {})) for r in rows] + (
+            self.escrow.pending() if self.store.q("SELECT 1 FROM escrows WHERE status = 'pending' LIMIT 1") else [])
 
     # -- agent mail (Copper messages, walletd 3.5.1-p3+)
 
@@ -1443,7 +1491,18 @@ def call_tool(pay, name, args):
         return pay.verify_receipt(a.get("receipt"), a.get("text"), a.get("salt"))
     if name == "bcn_recent":
         return pay.recent(a.get("limit", 10))
+    if isinstance(name, str) and name.startswith("bcn_escrow_") and pay.cfg.get("escrow_enabled"):
+        bcnescrow = _escrow_module()
+        return bcnescrow.call_tool(pay.escrow, name, a)
     raise PayError(f"unknown tool {name}")
+
+
+def tools_for(pay):
+    """The escrow tools are listed only when the owner turned escrow on."""
+    if not pay.cfg.get("escrow_enabled"):
+        return TOOLS
+    bcnescrow = _escrow_module()
+    return TOOLS + bcnescrow.TOOLS
 
 
 def handle(pay, msg):
@@ -1462,7 +1521,7 @@ def handle(pay, msg):
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
+        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": tools_for(pay)}}
     if method == "tools/call":
         p = msg.get("params") or {}
         name = p.get("name")
@@ -1542,6 +1601,21 @@ def main(argv):
             res = pay.check_invoice(args[1])
         elif cmd == "reconcile":
             res = pay.reconcile()
+        elif cmd == "escrow-watch" and len(args) <= 2:
+            every = float(args[1]) if len(args) == 2 else 0
+            while True:
+                try:
+                    res = pay.escrow.watch()
+                except (PayError, OSError, ValueError) as e:
+                    if not every:
+                        raise
+                    res = {"error": str(e)}     # keep watching: the next round may reach the node again
+                if not every:
+                    break
+                print(json.dumps(res, ensure_ascii=False), flush=True)
+                time.sleep(every)
+        elif cmd == "escrow" and len(args) <= 2:
+            res = pay.escrow.status(args[1] if len(args) == 2 else "")
         elif cmd == "verify-log":
             res = pay.store.verify_audit()
         elif cmd == "anchor" and len(args) <= 2:
