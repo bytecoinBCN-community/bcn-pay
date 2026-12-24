@@ -163,7 +163,7 @@ python3 -I bcn402.py -c server.json serve                    # за nginx з TLS
 python3 -I bcn402.py -c server.json credits                  # оплачені транзакції і залишок викликів
 ```
 
-Маршрут або проксує запит у ваш сервіс (`upstream`), або є демо (`demo`: `quote` чи `stats`). Якщо ресурс відповів помилкою 5xx, виклик повертається покупцеві.
+Маршрут або проксує запит у ваш сервіс (`upstream`), або є демо (`demo`: `quote` чи `stats`). Якщо ресурс відповів помилкою 4xx/5xx, виклик повертається покупцеві.
 
 Агент купує через `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -239,7 +239,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 офлайн-тестів: правила, підтвердження, ліміти, пошта, MCP, два процеси одночасно
-python3 -I test_bcn402.py     # 36 офлайн-тестів: сервер x402 по HTTP, bcn_fetch, підроблені пропозиції, SSRF
+python3 -I test_bcn402.py     # 50 офлайн-тестів: сервер x402 по HTTP, bcn_fetch, підроблені пропозиції, SSRF
 python3 -I test_notary.py     # 14 офлайн-тестів: шляхи Меркла, підроблені квитанції, втрачені якорі, бюджет плати, журнал
 python3 -I testnet_test.py    # приватний testnet у docker: справжні walletd і нода, MCP через stdio, CLI, x402, нотаріат, пошта
 python3 -I test_escrow.py     # 21 офлайн-тест: правила ескроу, обидва режими, повторні виклики, втрачені відповіді, стеля плати

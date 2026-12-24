@@ -18,6 +18,7 @@ class Node:
 
     def __init__(self, wallet, lie_amount=None, down=False):
         self.w, self.mined, self.top, self.lie, self.down = wallet, {}, 5000, lie_amount, down
+        self.locks = {}
 
     def mine(self, *hashes):
         self.top += 1
@@ -29,6 +30,9 @@ class Node:
             raise bx.NodeError(url + ": down")
         if method == "get_status":
             return {"result": {"top_block_height": self.top, "top_block_difficulty": 7}}
+        if method == "get_raw_transaction":
+            return {"result": {"transaction": {"hash": params["hash"], "unlock_block_or_timestamp":
+                                               self.locks.get(params["hash"], 0)}}}
         if method == "check_sendproof":
             try:
                 _, h, a, m = params["sendproof"].split(":")
@@ -46,8 +50,11 @@ class Node:
 
 
 class Upstream(BaseHTTPRequestHandler):
+    hits = 0
+
     def do_GET(self):
-        code = 500 if "fail" in self.path else 200
+        Upstream.hits += 1
+        code = 500 if "fail" in self.path else 400 if "refuse" in self.path else 200
         b = json.dumps({"upstream": self.path}).encode()
         self.send_response(code); self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
@@ -78,6 +85,9 @@ class Base(unittest.TestCase):
                            "upstream": f"http://127.0.0.1:{self.up.server_address[1]}/data"},
                    "/upfail": {"price_bcn": "0.1", "max_units": 5,
                                "upstream": f"http://127.0.0.1:{self.up.server_address[1]}/fail"}}}
+        for name, more in (("/refuse", {}), ("/refusepay", {"charge_errors": True})):
+            cfg["routes"][name] = dict({"price_bcn": "0.1", "max_units": 5,
+                                        "upstream": f"http://127.0.0.1:{self.up.server_address[1]}/refuse"}, **more)
         cfg.update(extra)
         wall = bx.Paywall(cfg, clock=self.clock, node=node or self.node)
         srv.RequestHandlerClass = bx.make_handler(wall)
@@ -332,6 +342,174 @@ class Hardening(Base):
         self.assertEqual(cm.exception.status, 503)
 
 
+class Replay(Base):
+    """24.12.2026: caches, doubled headers, refused requests and lost answers."""
+
+    def paid(self, path, units=3):
+        a = self.agent()
+        r = a.fetch(self.base + path, "2", units=units)
+        self.node.mine()
+        return a, r["payment"]
+
+    def lose_next_answer(self, a):
+        real = a._http
+
+        def lossy(*args, **kw):
+            a._http = real
+            real(*args, **kw)                                  # the seller did the work ...
+            raise bp.PayError("request failed: TimeoutError")  # ... and the answer got lost
+        a._http = lossy
+
+    def raw(self, path, *headers, method="GET"):
+        import socket
+        host, port = self.base.split("//")[1].split(":")
+        with socket.create_connection((host, int(port)), timeout=10) as s:
+            s.sendall("\r\n".join([f"{method} {path} HTTP/1.0", "Host: x", *headers, "", ""]).encode())
+            data = b""
+            while True:
+                b = s.recv(65536)
+                if not b:
+                    return data.decode()
+                data += b
+
+    def signature(self, a, pid):
+        """The PAYMENT-SIGNATURE this agent sends for a payment, without a call name."""
+        seen, real = {}, a._http
+
+        def spy(method, url, headers=None, body=None):
+            seen.update(headers or {})
+            raise bp.PayError("stopped")
+        a._http = spy
+        try:
+            a.fetch(self.base + "/", "1", payment=pid)
+        except bp.PayError:
+            pass
+        a._http = real
+        p = json.loads(base64.b64decode(seen["PAYMENT-SIGNATURE"]))
+        return p, lambda q: base64.b64encode(json.dumps(q).encode()).decode()
+
+    def test_no_store(self):
+        a, pid = self.paid("/quote")
+        p, enc = self.signature(a, pid)
+        for hdr in ([], ["PAYMENT-SIGNATURE: " + enc(p)]):
+            self.assertIn("cache-control: no-store", self.raw("/quote", *hdr).lower())
+
+    def test_head_shows_the_offer_and_costs_nothing(self):
+        a, pid = self.paid("/quote")
+        p, enc = self.signature(a, pid)
+        for hdr in ([], ["PAYMENT-SIGNATURE: " + enc(p)]):
+            head, body = self.raw("/quote", *hdr, method="HEAD").split("\r\n\r\n", 1)
+            self.assertIn(" 402 ", head.splitlines()[0])
+            self.assertIn("payment-required: ", head.lower())
+            self.assertEqual(body, "")
+        self.assertEqual(self.wall.credits(), [])
+        self.assertIn(" 200 ", self.raw("/", method="HEAD").splitlines()[0])
+        self.assertIn(" 404 ", self.raw("/nope", method="HEAD").splitlines()[0])
+
+    def test_two_signature_headers(self):
+        a, pid = self.paid("/quote")
+        p, enc = self.signature(a, pid)
+        h = "PAYMENT-SIGNATURE: " + enc(p)
+        self.assertIn(" 400 ", self.raw("/quote", h, h.replace("PAYMENT", "Payment")).splitlines()[0])
+        self.assertIn(" 400 ", self.raw("/quote", h + "," + enc(p)).splitlines()[0])
+        self.assertIsNone(self.wall.db.execute("SELECT 1 FROM credits").fetchone())     # nothing was used
+
+    def test_refused_request_is_free(self):
+        a, pid = self.paid("/refuse")
+        r = a.fetch(self.base + "/refuse", "2", payment=pid)
+        self.assertEqual((r["http_status"], r["status"], r["units_left"]), (400, "seller_error", 3))
+        r = a.fetch(self.base + "/refuse", "2")                      # the credit survived the resource's own 400
+        self.assertEqual((r["payment"], r["units_left"], len(self.w.sent)), (pid, 3, 1))
+
+    def test_seller_may_charge_for_refused(self):
+        a, pid = self.paid("/refusepay")
+        r = a.fetch(self.base + "/refusepay", "2", payment=pid)
+        self.assertEqual((r["http_status"], r["units_left"]), (400, 2))
+
+    def test_lost_answer_is_repeated_free(self):
+        a, pid = self.paid("/up")
+        self.lose_next_answer(a)
+        e = self.refused(lambda: a.fetch(self.base + "/up", "2", payment=pid), "will not charge a lost answer twice")
+        self.assertEqual(e.extra["payment"], pid)
+        hits = Upstream.hits
+        r = a.fetch(self.base + "/up", "2")
+        self.assertEqual((r["http_status"], r["units_left"]), (200, 2))
+        self.assertEqual(json.loads(r["body"]), {"upstream": "/data"})
+        self.assertEqual(Upstream.hits, hits)                        # the stored answer, not a second run
+        r = a.fetch(self.base + "/up", "2")                          # a new call: a new unit
+        self.assertEqual((r["units_left"], Upstream.hits), (1, hits + 1))
+
+    def test_lost_answer_for_last_unit(self):
+        a, pid = self.paid("/up", units=1)
+        self.lose_next_answer(a)
+        self.refused(lambda: a.fetch(self.base + "/up", "2", payment=pid), "lost answer")
+        r = a.fetch(self.base + "/up", "2")
+        self.assertEqual((r["http_status"], r["units_left"], len(self.w.sent)), (200, 0, 1))
+
+    def test_other_request_is_not_the_lost_one(self):
+        a, pid = self.paid("/up")
+        self.lose_next_answer(a)
+        self.refused(lambda: a.fetch(self.base + "/up?a=1", "2", payment=pid), "lost answer")
+        r = a.fetch(self.base + "/up?a=2", "2")
+        self.assertEqual((json.loads(r["body"]), r["units_left"]), ({"upstream": "/data?a=2"}, 1))
+
+    def test_same_name_other_request_conflicts(self):
+        a, pid = self.paid("/up")
+        p, enc = self.signature(a, pid)
+        h = "PAYMENT-SIGNATURE: " + enc(p)
+        self.assertIn(" 200 ", self.raw("/up?a=1", h).splitlines()[0])
+        again = self.raw("/up?a=1", h)
+        self.assertIn(" 200 ", again.splitlines()[0])
+        self.assertIn(" 409 ", self.raw("/up?a=2", h).splitlines()[0])
+        self.assertEqual(self.wall.credits()[0]["remaining"], 2)
+        for bad in ("short", "x" * 129, "sp ace" * 4, 7):
+            p["extensions"]["payment-identifier"]["info"]["id"] = bad
+            self.assertIn(" 400 ", self.raw("/up?a=1", "PAYMENT-SIGNATURE: " + enc(p)).splitlines()[0])
+        self.assertEqual(self.wall.credits()[0]["remaining"], 2)
+
+    def test_failed_call_can_be_retried_with_its_name(self):
+        a, pid = self.paid("/upfail")
+        p, enc = self.signature(a, pid)
+        h = "PAYMENT-SIGNATURE: " + enc(p)
+        for _ in range(2):
+            hits = Upstream.hits
+            self.assertIn(" 500 ", self.raw("/upfail", h).splitlines()[0])
+            self.assertEqual(Upstream.hits, hits + 1)
+        self.assertEqual(self.wall.credits()[0]["remaining"], 3)
+
+    def test_parallel_same_name(self):
+        a, pid = self.paid("/up", units=5)
+        p, enc = self.signature(a, pid)
+        h, out = "PAYMENT-SIGNATURE: " + enc(p), []
+        ts = [threading.Thread(target=lambda: out.append(self.raw("/up", h).split()[1])) for _ in range(12)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(set(out) - {"200", "409"}, set())
+        self.assertEqual(self.wall.credits()[0]["remaining"], 4)
+
+    def test_restart_gives_back_cut_off_calls(self):
+        a, pid = self.paid("/up")
+        p, enc = self.signature(a, pid)
+        self.wall.settle("/up", enc(p), "r")                         # consumed, then the server dies
+        with self.assertRaises(bx.Pay402) as cm:
+            self.wall.settle("/up", enc(p), "r")
+        self.assertEqual((cm.exception.status, self.wall.credits()[0]["remaining"]), (409, 2))
+        self.assertEqual(self.wall.recover(), 1)
+        self.assertEqual((self.wall.recover(), self.wall.credits()[0]["remaining"]), (0, 3))
+
+    def test_replies_expire_and_can_be_off(self):
+        a, pid = self.paid("/up")
+        p, enc = self.signature(a, pid)
+        h = "PAYMENT-SIGNATURE: " + enc(p)
+        self.raw("/up", h)
+        self.clock.t += 25 * 3600
+        self.raw("/up", h)
+        self.assertEqual(self.wall.credits()[0]["remaining"], 1)
+        self.wall.cfg["replay_hours"] = 0
+        self.raw("/up", h)
+        self.assertEqual(self.wall.credits()[0]["remaining"], 0)
+        self.assertEqual(self.wall.payment_required("/up", "x")["extensions"], {})
+
+
 class Ssrf(Base):
     def test_refuses_local_and_http(self):
         a = self.agent(x402_allow_http=[], x402_allow_private=[])
@@ -391,6 +569,17 @@ class Server(Base):
         self.assertEqual(self.settle_error(h).error, "invalid_payload")
         h, _ = self.offer_payload(pay_to=STRANGER)                         # paid someone else
         self.assertEqual(self.settle_error(h).error, "invalid_payload")
+
+    def test_time_locked_coins_are_not_a_payment(self):
+        h, tx = self.offer_payload()
+        self.node.locks[tx] = 9000000
+        self.assertEqual(self.settle_error(h).error, "invalid_payload")
+        self.assertEqual(self.wall.credits(), [])
+        honest = self.node
+        self.start_server(node=lambda url, m, p, timeout=30: {"error": {"code": -1}} if m == "get_raw_transaction"
+                          else honest(url, m, p))
+        h, _ = self.offer_payload()
+        self.assertEqual(self.settle_error(h).status, 503)                   # lock unknown: refuse, do not guess
 
     def test_too_little(self):
         acc = self.wall.offer("/quote")

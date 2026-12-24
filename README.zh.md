@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # 部署在带 TLS 
 python3 -I bcn402.py -c server.json credits                  # 已付交易与剩余单位
 ```
 
-路由要么代理到您自己的服务（`upstream`），要么是演示（`demo`：`quote` 或 `stats`）。如果资源返回 5xx 失败，该单位会被退还。
+路由要么代理到您自己的服务（`upstream`），要么是演示（`demo`：`quote` 或 `stats`）。如果资源返回 4xx/5xx 失败，该单位会被退还。
 
 智能体用 `bcn_fetch(url, max_price_bcn, units)` 购买：
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 个离线测试：规则、批准、限额、邮件、MCP、两个进程同时运行
-python3 -I test_bcn402.py     # 36 个离线测试：基于 HTTP 的 x402 服务器、bcn_fetch、伪造报价、SSRF
+python3 -I test_bcn402.py     # 50 个离线测试：基于 HTTP 的 x402 服务器、bcn_fetch、伪造报价、SSRF
 python3 -I test_notary.py     # 14 个离线测试：Merkle 路径、伪造收据、丢失的锚定、费用预算、审计链
 python3 -I testnet_test.py    # docker 中的私有测试网：真实的 walletd 和节点、基于 stdio 的 MCP、CLI、x402、公证人、邮件
 python3 -I test_escrow.py     # 21 个离线测试：托管规则、两种模式、重复调用、丢失的应答、手续费上限

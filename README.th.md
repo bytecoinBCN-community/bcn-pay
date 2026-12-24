@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # อยู่ห�
 python3 -I bcn402.py -c server.json credits                  # ธุรกรรมที่จ่ายแล้วและหน่วยที่เหลือ
 ```
 
-เส้นทางหนึ่งจะส่งต่อไปยังบริการของคุณเอง (`upstream`) หรือเป็นเดโม (`demo`: `quote` หรือ `stats`) ถ้าทรัพยากรล้มเหลวด้วย 5xx หน่วยจะถูกคืน
+เส้นทางหนึ่งจะส่งต่อไปยังบริการของคุณเอง (`upstream`) หรือเป็นเดโม (`demo`: `quote` หรือ `stats`) ถ้าทรัพยากรล้มเหลวด้วย 4xx/5xx หน่วยจะถูกคืน
 
 เอเจนต์ซื้อด้วย `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 การทดสอบออฟไลน์: กฎ การอนุมัติ วงเงิน ไปรษณีย์ MCP สองโปรเซสพร้อมกัน
-python3 -I test_bcn402.py     # 36 การทดสอบออฟไลน์: เซิร์ฟเวอร์ x402 ผ่าน HTTP, bcn_fetch, ข้อเสนอปลอม, SSRF
+python3 -I test_bcn402.py     # 50 การทดสอบออฟไลน์: เซิร์ฟเวอร์ x402 ผ่าน HTTP, bcn_fetch, ข้อเสนอปลอม, SSRF
 python3 -I test_notary.py     # 14 การทดสอบออฟไลน์: พาธ Merkle, ใบเสร็จปลอม, แองเคอร์หาย, งบค่าธรรมเนียม, เชนตรวจสอบ
 python3 -I testnet_test.py    # เครือข่ายทดสอบส่วนตัวใน docker: walletd และโหนดจริง, MCP ผ่าน stdio, CLI, x402, ผู้รับรอง, ไปรษณีย์
 python3 -I test_escrow.py     # 21 การทดสอบออฟไลน์: กฎเอสโครว์, ทั้งสองโหมด, การเรียกซ้ำ, คำตอบที่หาย, เพดานค่าธรรมเนียม

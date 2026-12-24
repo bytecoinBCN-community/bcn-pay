@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # dietro nginx con 
 python3 -I bcn402.py -c server.json credits                  # transazioni pagate e unità rimaste
 ```
 
-Una route fa da proxy verso un vostro servizio (`upstream`) oppure è una demo (`demo`: `quote` o `stats`). Se la risorsa fallisce con un 5xx, l'unità viene restituita.
+Una route fa da proxy verso un vostro servizio (`upstream`) oppure è una demo (`demo`: `quote` o `stats`). Se la risorsa fallisce con un 4xx/5xx, l'unità viene restituita.
 
 L'agente compra con `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -242,7 +242,7 @@ La commissione del miner viene approssimata con una ricerca binaria sulla commis
 
 ```bash
 python3 -I test_bcnpay.py     # 47 test offline: regole, approvazioni, limiti, posta, MCP, due processi insieme
-python3 -I test_bcn402.py     # 36 test offline: server x402 via HTTP, bcn_fetch, offerte contraffatte, SSRF
+python3 -I test_bcn402.py     # 50 test offline: server x402 via HTTP, bcn_fetch, offerte contraffatte, SSRF
 python3 -I test_notary.py     # 14 test offline: percorsi di Merkle, ricevute contraffatte, ancoraggi persi, budget commissioni, catena di audit
 python3 -I testnet_test.py    # rete di test privata in docker: walletd e nodo veri, MCP via stdio, CLI, x402, notaio, posta
 python3 -I test_escrow.py     # 21 test offline: regole dell'escrow, entrambe le modalità, chiamate ripetute, risposte perse, tetto commissioni

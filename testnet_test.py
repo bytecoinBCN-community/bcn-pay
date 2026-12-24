@@ -127,6 +127,18 @@ def config(name, port, **extra):
     return path
 
 
+def requests_402(url, payload=None):
+    """The 402 offer of a resource; with a payment payload, (HTTP status, body) of the paid request."""
+    import base64, urllib.error
+    h = {"PAYMENT-SIGNATURE": base64.b64encode(json.dumps(payload).encode()).decode()} if payload else {}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        with e:
+            return (e.code, e.read()) if payload else json.loads(e.read())
+
+
 def port_busy(port):
     import socket
     with socket.socket() as s:
@@ -278,6 +290,28 @@ def main():
             check(not err and f3.get("units_left") == 1 and f3.get("tx_hash") == f1["tx_hash"], "next call uses the credit, no new payment")
             cr = wall.credits()
             check(len(cr) == 1 and cr[0]["units"] == 3 and cr[0]["amount"] == 150000000, "server recorded 1.5 BCN = 3 units")
+            h1 = requests_402(f"http://127.0.0.1:{X402}/quote")
+            nonce, lock_to = h1["accepts"][0]["extra"]["nonce"], node_h() + 100000
+            lt = rpc(PA, "create_transaction", {"transaction": {"transfers": [{"address": B, "amount": 50000000}],
+                     "payment_id": nonce, "anonymity": 3, "unlock_block_or_timestamp": lock_to},
+                     "any_spend_address": True, "change_address": A, "confirmed_height_or_depth": -1})
+            if "result" not in lt:
+                check(False, f"time-locked payment could not be built: {lt}")
+            else:
+                rpc(PA, "send_transaction", {"binary_transaction": lt["result"]["binary_transaction"]})
+                ltx = lt["result"]["transaction"]["hash"]
+                mine(C, 1)
+                pr = rpc(PA, "create_sendproof", {"transaction_hash": ltx, "address": B, "message": nonce})["result"]
+                ok = rpc(NODE, "check_sendproof", {"sendproof": pr["sendproof"]})
+                check(ok.get("result", {}).get("amount") == 50000000, "a node calls the proof of a time-locked payment valid")
+                st, _ = requests_402(f"http://127.0.0.1:{X402}/quote", {"x402Version": 2, "resource": h1["resource"],
+                                     "accepted": h1["accepts"][0], "payload": {"transaction": ltx,
+                                                                                "sendproof": pr["sendproof"]}})
+                check(st == 402 and len(wall.credits()) == 1, "bcn402 refuses time-locked coins")
+                ck, err = b.tool("bcn_check_proof", sendproof=pr["sendproof"])
+                print("   ", ck)
+                check(not err and ck.get("time_lock") == lock_to and "time-locked" in ck.get("warning", ""),
+                      "bcn_check_proof warns about the lock")
             f4, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{X402}/stats", max_price_bcn="0.1")
             check(err and "above your max_price_bcn" in f4.get("error", ""), "price above the agent's cap: not paid")
             f5, err = x.tool("bcn_fetch", url=f"http://127.0.0.1:{PA}/json_rpc", max_price_bcn="1", method="POST",

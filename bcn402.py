@@ -20,6 +20,11 @@ VERSION = "0.1.0"
 ATOMIC = 10 ** 8
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 NETWORKS = ("bytecoin:mainnet", "bytecoin:testnet")
+CALL_ID = re.compile(r"^[A-Za-z0-9_-]{16,128}$")      # x402 extension payment-identifier
+CALL_ID_SCHEMA = {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
+                  "properties": {"required": {"type": "boolean"},
+                                 "id": {"type": "string", "minLength": 16, "maxLength": 128}},
+                  "required": ["required"]}
 
 DEFAULTS = {
     "listen": "127.0.0.1:29400",
@@ -34,7 +39,10 @@ DEFAULTS = {
     "settle_grace_minutes": 60,     # a payment made just before the deadline may still be in the pool then
     "data_dir": "bcn402-data",
     "max_checks_per_minute": 120,   # proofs sent to the nodes per minute, all buyers together; above it: HTTP 503
-    "routes": {},                   # "/path": {"price_bcn", "description", "mime", "max_units", "upstream" | "demo"}
+    "replay_hours": 24,             # keep a paid reply this long, for a buyer who lost it and asks again with the same
+                                    # payment-identifier; 0 turns that off
+    "routes": {},                   # "/path": {"price_bcn", "description", "mime", "max_units", "upstream" | "demo",
+                                    #           "charge_errors": true to charge for upstream 4xx answers too}
 }
 
 QUOTES = [
@@ -110,6 +118,9 @@ class Paywall:
         self.db.execute("CREATE TABLE IF NOT EXISTS credits (tx TEXT PRIMARY KEY, nonce TEXT NOT NULL, route TEXT NOT NULL, "
                         "amount INTEGER NOT NULL, units INTEGER NOT NULL, remaining INTEGER NOT NULL, created REAL NOT NULL, "
                         "last_used REAL)")
+        # one row per paid call that carried a payment-identifier; status NULL while the call is still running
+        self.db.execute("CREATE TABLE IF NOT EXISTS replies (tx TEXT NOT NULL, call_id TEXT NOT NULL, request TEXT NOT NULL, "
+                        "status INTEGER, ctype TEXT, body BLOB, created REAL NOT NULL, PRIMARY KEY (tx, call_id))")
         self.lock = threading.RLock()
 
     @contextlib.contextmanager
@@ -136,7 +147,7 @@ class Paywall:
 
     def offer(self, path):
         r, url = self.routes[path], self.resource(path)["url"]
-        issued, salt = int(self.now()), secrets.token_hex(8)
+        issued, salt = int(self.now()), secrets.token_hex(16)
         return {"scheme": "exact", "network": self.cfg["network"], "amount": str(r["price"]), "asset": "BCN",
                 "payTo": self.cfg["pay_to"], "maxTimeoutSeconds": int(float(self.cfg["nonce_ttl_hours"]) * 3600),
                 "extra": {"paymentFlow": "upfront", "issued": issued, "salt": salt, "maxUnits": r["max_units"],
@@ -146,12 +157,15 @@ class Paywall:
 
     def payment_required(self, path, error):
         return {"x402Version": 2, "error": error, "resource": self.resource(path), "accepts": [self.offer(path)],
-                "extensions": {}}
+                "extensions": {"payment-identifier": {"info": {"required": False}, "schema": CALL_ID_SCHEMA}}
+                if float(self.cfg["replay_hours"]) > 0 else {}}
 
     # -- settling
 
-    def settle(self, path, header):
-        """PAYMENT-SIGNATURE value -> SettlementResponse dict, with one unit consumed. Raises Pay402."""
+    def settle(self, path, header, request=""):
+        """PAYMENT-SIGNATURE value -> SettlementResponse dict, with one unit consumed. Raises Pay402.
+        `request` is a hash of the HTTP request. If the buyer named the call (payment-identifier) and this same call
+        was already answered, no unit is consumed and the stored reply is in the result under "_reply"."""
         net = self.cfg["network"]
         try:
             p = unb64json(header)
@@ -161,6 +175,11 @@ class Paywall:
             amount, issued, max_units, min_conf = int(acc["amount"]), int(ex["issued"]), int(ex["maxUnits"]), \
                 int(ex["minConfirmations"])
             nonce, salt, url = str(ex["nonce"]).lower(), str(ex["salt"]), str(p["resource"]["url"])
+            call = None
+            if float(self.cfg["replay_hours"]) > 0:
+                call = (((p.get("extensions") or {}).get("payment-identifier") or {}).get("info") or {}).get("id")
+            if call is not None and not CALL_ID.match(call):
+                raise ValueError("bad payment-identifier")
         except (ValueError, KeyError, TypeError, AttributeError):
             raise Pay402(400, "invalid_payload")
         if p.get("x402Version") != 2:
@@ -176,9 +195,9 @@ class Paywall:
                 or not hmac.compare_digest(expect, nonce) or min_conf < 1 or max_units < 1):
             raise Pay402(402, "invalid_payment_requirements")
 
-        used = self._consume(tx, nonce)
+        used = self._consume(tx, nonce, call, request)
         if used is not None:
-            return self._settlement(tx, used)
+            return self._settlement(tx, used, call)
         # the deadline comes from this server's config: maxTimeoutSeconds in the payload is not signed
         ttl = float(self.cfg["nonce_ttl_hours"]) * 3600 + float(self.cfg["settle_grace_minutes"]) * 60
         if self.now() > issued + ttl:
@@ -195,29 +214,58 @@ class Paywall:
             if self.db.execute("SELECT 1 FROM credits WHERE tx = ?", (tx,)).fetchone() is None:
                 self.db.execute("INSERT INTO credits (tx, nonce, route, amount, units, remaining, created) "
                                 "VALUES (?,?,?,?,?,?,?)", (tx, nonce, path, paid, units, units, self.now()))
-        used = self._consume(tx, nonce)
+        used = self._consume(tx, nonce, call, request)
         if used is None:
             raise Pay402(402, "insufficient_funds")
-        return self._settlement(tx, used)
+        return self._settlement(tx, used, call)
 
-    def _consume(self, tx, nonce):
+    def _consume(self, tx, nonce, call=None, request=""):
         """One unit of a recorded payment, atomically. None if the transaction is unknown. Raises if it is used up
-        or was recorded for another offer."""
+        or was recorded for another offer. A named call that was already answered consumes nothing."""
         with self.tx():
             row = self.db.execute("SELECT * FROM credits WHERE tx = ?", (tx,)).fetchone()
             if row is None:
                 return None
             if row["nonce"] != nonce:
                 raise Pay402(402, "invalid_payload")             # this transaction paid for another offer
+            if call is not None:
+                self.db.execute("DELETE FROM replies WHERE status IS NOT NULL AND created < ?",
+                                (self.now() - float(self.cfg["replay_hours"]) * 3600,))
+                old = self.db.execute("SELECT * FROM replies WHERE tx = ? AND call_id = ?", (tx, call)).fetchone()
+                if old is not None:
+                    if old["request"] != request:
+                        raise Pay402(409, "payment_identifier_conflict")   # the same id for a different request
+                    if old["status"] is None:
+                        raise Pay402(409, "payment_identifier_in_progress", retry_after=5)
+                    return dict(row, reply=(old["status"], old["ctype"], bytes(old["body"])))
             if row["remaining"] < 1:
                 raise Pay402(402, "insufficient_funds")
             self.db.execute("UPDATE credits SET remaining = remaining - 1, last_used = ? WHERE tx = ?", (self.now(), tx))
+            if call is not None:
+                self.db.execute("INSERT INTO replies (tx, call_id, request, created) VALUES (?,?,?,?)",
+                                (tx, call, request, self.now()))
             return dict(row, remaining=row["remaining"] - 1)
 
-    def refund_unit(self, tx):
-        """Give a unit back when the resource itself failed after payment."""
+    def refund_unit(self, tx, call=None):
+        """Give a unit back when the resource itself failed after payment. The call may then be tried again."""
         with self.tx():
             self.db.execute("UPDATE credits SET remaining = MIN(units, remaining + 1) WHERE tx = ?", (tx,))
+            if call is not None:
+                self.db.execute("DELETE FROM replies WHERE tx = ? AND call_id = ?", (tx, call))
+
+    def keep_reply(self, tx, call, status, ctype, body):
+        with self.tx():
+            self.db.execute("UPDATE replies SET status = ?, ctype = ?, body = ?, created = ? WHERE tx = ? AND call_id = ?",
+                            (status, ctype, body, self.now(), tx, call))
+
+    def recover(self):
+        """At server start: calls cut off by a crash or restart were never answered, so their units go back."""
+        with self.tx():
+            cut = self.db.execute("SELECT tx, call_id FROM replies WHERE status IS NULL").fetchall()
+            for r in cut:
+                self.db.execute("UPDATE credits SET remaining = MIN(units, remaining + 1) WHERE tx = ?", (r["tx"],))
+            self.db.execute("DELETE FROM replies WHERE status IS NULL")
+        return len(cut)
 
     def _verify(self, tx, proof, nonce):
         """(amount, confirmations) agreed by `quorum` nodes. Raises Pay402."""
@@ -245,7 +293,13 @@ class Paywall:
                 x = r.get("result") or {}
                 ok = (str(x.get("transaction_hash", "")).lower() == tx and x.get("address") == self.cfg["pay_to"]
                       and x.get("message") == nonce)
+                # a sendproof is valid also for coins locked for years, and says nothing about the lock
+                if ok and self._time_locked(url, tx):
+                    ok = False
+                    print(f"bcn402: tx {tx} pays with time-locked coins: refused", file=sys.stderr)
                 answers.append(("ok" if ok else "bad", int(x.get("amount", 0)), max(0, -int(x.get("depth", 0)))))
+            except NodeError as e:
+                errors.append(str(e))
             except (TypeError, ValueError, AttributeError):         # a node that answers nonsense is a failed node
                 errors.append(f"{url}: malformed answer")
         quorum = int(self.cfg["quorum"])
@@ -267,10 +321,23 @@ class Paywall:
                          retry_after=60)
         raise Pay402(503, "nodes_disagree_or_unreachable")
 
-    def _settlement(self, tx, row):
-        return {"success": True, "transaction": tx, "network": self.cfg["network"], "payer": "",
-                "amount": str(row["amount"]),
-                "extensions": {"bcn-credit": {"units": row["units"], "remaining": row["remaining"]}}}
+    def _time_locked(self, url, tx):
+        t = (self.node(url, "get_raw_transaction", {"hash": tx}).get("result") or {}).get("transaction") or {}
+        if str(t.get("hash", "")).lower() != tx:
+            raise NodeError(f"{url}: no transaction data")
+        return int(t.get("unlock_block_or_timestamp") or t.get("unlock_time") or 0) != 0
+
+    def _settlement(self, tx, row, call=None):
+        """SettlementResponse, plus two private keys for the HTTP handler: _call (the id) and _reply (stored reply)."""
+        s = {"success": True, "transaction": tx, "network": self.cfg["network"], "payer": "",
+             "amount": str(row["amount"]),
+             "extensions": {"bcn-credit": {"units": row["units"], "remaining": row["remaining"]}}}
+        if call is not None:
+            s["_call"] = call
+        if row.get("reply"):
+            s["_reply"] = row["reply"]
+            s["extensions"]["bcn-credit"]["replayed"] = True
+        return s
 
     def credits(self):
         return [dict(r) for r in self.db.execute("SELECT * FROM credits ORDER BY created DESC LIMIT 200")]
@@ -314,15 +381,26 @@ def make_handler(wall):
         def do_POST(self):
             self.handle_any("POST")
 
+        def do_HEAD(self):
+            """The offer without a body. Never looks at a payment, so a HEAD cannot use up a unit."""
+            path = urllib.parse.urlsplit(self.path).path
+            if path in wall.routes:
+                pr = wall.payment_required(path, "PAYMENT-SIGNATURE header is required")
+                self.send(402, "application/json", json.dumps(pr).encode(), {"PAYMENT-REQUIRED": b64json(pr)})
+            else:
+                self.send(200 if path == "/" else 404, "application/json", b"")
+
         def send(self, status, ctype, body, extra=None):
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")        # a cache must never give a paid reply to someone else
             self.send_header("Access-Control-Expose-Headers", "PAYMENT-REQUIRED, PAYMENT-RESPONSE")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def handle_any(self, method):
             u = urllib.parse.urlsplit(self.path)
@@ -342,15 +420,21 @@ def make_handler(wall):
                 return self.send(200, "application/json", json.dumps(index, indent=1).encode())
             if u.path not in wall.routes:
                 return self.send(404, "text/plain", b"not found")
-            sig = self.headers.get("PAYMENT-SIGNATURE")
+            sigs = self.headers.get_all("PAYMENT-SIGNATURE") or []
+            if len(sigs) > 1:                           # a proxy and this server could each read a different one
+                return self.send(400, "application/json", b'{"error": "more than one PAYMENT-SIGNATURE header"}')
+            sig = sigs[0] if sigs else ""
             if not sig:
                 pr = wall.payment_required(u.path, "PAYMENT-SIGNATURE header is required")
                 return self.send(402, "application/json", json.dumps(pr).encode(), {"PAYMENT-REQUIRED": b64json(pr)})
             try:
-                st = wall.settle(u.path, sig)
+                request = hashlib.sha256(json.dumps([method, u.path, u.query, self.headers.get("Content-Type") or "",
+                                                     hashlib.sha256(body).hexdigest()]).encode()).hexdigest()
+                st = wall.settle(u.path, sig, request)
             except Pay402 as e:
-                if e.status == 503:
-                    return self.send(503, "application/json", json.dumps({"error": e.error}).encode(), {"Retry-After": "30"})
+                if e.status in (409, 503):              # not about the payment: do not ask for a new one
+                    return self.send(e.status, "application/json", json.dumps({"error": e.error}).encode(),
+                                     {"Retry-After": str(e.retry_after or 30)} if e.status == 503 or e.retry_after else {})
                 pr = wall.payment_required(u.path, e.error)
                 hdr = {"PAYMENT-REQUIRED": b64json(pr)}
                 if e.settlement:
@@ -358,13 +442,20 @@ def make_handler(wall):
                 if e.retry_after:
                     hdr["Retry-After"] = str(e.retry_after)
                 return self.send(e.status, "application/json", json.dumps(pr).encode(), hdr)
+            call, reply = st.pop("_call", None), st.pop("_reply", None)
+            if reply:
+                return self.send(reply[0], reply[1], reply[2], {"PAYMENT-RESPONSE": b64json(st)})
             try:
                 status, ctype, data = wall.content(u.path, method, u.query, body, self.headers)
             except Exception as e:                      # the buyer paid: never drop the unit with the connection
                 sys.stderr.write(f"bcn402: content of {u.path} failed: {e!r}\n")
                 status, ctype, data = 502, "text/plain", b"the resource failed; your unit was given back"
-            if status >= 500:
-                wall.refund_unit(st["transaction"])
+            # charge only for an answer: a failed resource, or a request the resource refused, costs nothing
+            free = status >= 500 or (not 200 <= status < 300 and not wall.routes[u.path].get("charge_errors"))
+            if not free and call is not None:
+                wall.keep_reply(st["transaction"], call, status, ctype, data)
+            if free:
+                wall.refund_unit(st["transaction"], call)
                 st = dict(st, extensions={"bcn-credit": dict(st["extensions"]["bcn-credit"],
                                                              remaining=st["extensions"]["bcn-credit"]["remaining"] + 1)})
             self.send(status, ctype, data, {"PAYMENT-RESPONSE": b64json(st)})
@@ -390,6 +481,9 @@ def main(argv):
         cfg["data_dir"] = os.path.join(base, cfg.get("data_dir", DEFAULTS["data_dir"]))
     wall = Paywall(cfg)
     if args[0] == "serve":
+        cut = wall.recover()
+        if cut:
+            print(f"bcn402: gave back {cut} unit(s) of calls cut off by the last stop", file=sys.stderr)
         host, port = wall.cfg["listen"].rsplit(":", 1)
         srv = ThreadingHTTPServer((host, int(port)), make_handler(wall))
         print(f"bcn402 {VERSION} on {wall.cfg['listen']}, {len(wall.routes)} paid routes, {wall.cfg['network']}",

@@ -1,6 +1,6 @@
 # Scheme: `exact` on Bytecoin (BCN), upfront flow
 
-Status: draft, 28.11.2026. Implemented by `bcn402.py` (resource server) and `bcn_fetch` in `bcnpay.py` (client). Tested on the BCN test network only.
+Status: draft, 28.11.2026, updated 24.12.2026. A draft for the common x402 method `transaction-proof`: [SCHEME_BCN_TRANSACTION_PROOF.md](SCHEME_BCN_TRANSACTION_PROOF.md). Implemented by `bcn402.py` (resource server) and `bcn_fetch` in `bcnpay.py` (client). Tested on the BCN test network only.
 
 ## Summary
 
@@ -35,7 +35,7 @@ Typical use: an agent buys a batch of API calls, data, inference or a document; 
     "paymentFlow": "upfront",
     "nonce": "3f1c...64 hex...",
     "issued": 1795891764,
-    "salt": "9a0b1c2d3e4f5061",
+    "salt": "9a0b1c2d3e4f50619a0b1c2d3e4f5061",
     "maxUnits": 100,
     "minConfirmations": 1
   }
@@ -70,6 +70,7 @@ The server MUST:
 
 1. Recompute `nonce` from `accepted` and `resource.url`. Check the deadline against the server's **own** offer lifetime plus a grace period for a transaction still waiting for its block. `maxTimeoutSeconds` in the payload is not covered by the nonce, so the server must never trust it. A stored credit can still be used after the deadline.
 2. Call `check_sendproof` on every configured node and require `quorum` identical answers: the same `transaction_hash` as `payload.transaction`, `address == payTo`, `message == nonce`, and `amount ≥ accepted.amount`.
+   Also read the transaction with `get_raw_transaction` and refuse it unless `unlock_block_or_timestamp` is 0: a sendproof is valid for time-locked coins too, and does not mention the lock.
 3. Require `-depth ≥ minConfirmations`. A node answers error -202 while the transaction is still in the pool. That is `settlement_pending`, not a failure.
 4. Settle by atomically recording the transaction with `units = min(maxUnits, floor(amount / accepted.amount))`, consuming one unit, and refusing the same transaction under any other nonce.
 5. Serve the resource and return `PAYMENT-RESPONSE: base64(SettlementResponse)`.
@@ -80,6 +81,12 @@ The server MUST:
 ```
 
 `payer` is empty: the payer's address is not revealed by the protocol.
+
+A unit is charged only for an answer. If the resource fails (5xx) or refuses the request (4xx), the unit goes back; a seller can charge for 4xx answers of a route with `charge_errors`. Every response carries `Cache-Control: no-store`, and a request with more than one `PAYMENT-SIGNATURE` header is refused with 400.
+
+## Lost answers
+
+The server supports the x402 extension `payment-identifier`. The client names each call with an `id` of 16 to 128 characters. If the answer is lost, it repeats the same request with the same `id` within `replay_hours` (24 h) and gets the stored answer with `"replayed": true` in `bcn-credit`, without using a unit. The `id` counts only together with the transaction it was paid with. The same `id` with another method, path, query, `Content-Type` or body gives 409, and so does a call that is still running (with `Retry-After`).
 
 ## Errors
 

@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # derrière nginx a
 python3 -I bcn402.py -c server.json credits                  # transactions payées et unités restantes
 ```
 
-Une route sert de proxy vers votre propre service (`upstream`) ou est une démo (`demo` : `quote` ou `stats`). Si la ressource échoue avec un 5xx, l'unité est rendue.
+Une route sert de proxy vers votre propre service (`upstream`) ou est une démo (`demo` : `quote` ou `stats`). Si la ressource échoue avec un 4xx/5xx, l'unité est rendue.
 
 L'agent achète avec `bcn_fetch(url, max_price_bcn, units)` :
 
@@ -242,7 +242,7 @@ Les frais du mineur sont approchés par une recherche dichotomique sur les frais
 
 ```bash
 python3 -I test_bcnpay.py     # 47 tests hors ligne : règles, approbations, limites, courrier, MCP, deux processus à la fois
-python3 -I test_bcn402.py     # 36 tests hors ligne : serveur x402 en HTTP, bcn_fetch, offres falsifiées, SSRF
+python3 -I test_bcn402.py     # 50 tests hors ligne : serveur x402 en HTTP, bcn_fetch, offres falsifiées, SSRF
 python3 -I test_notary.py     # 14 tests hors ligne : chemins de Merkle, reçus falsifiés, ancrages perdus, budget de frais, chaîne d'audit
 python3 -I testnet_test.py    # réseau de test privé dans docker : vrais walletd et nœud, MCP via stdio, CLI, x402, notaire, courrier
 python3 -I test_escrow.py     # 21 tests hors ligne : règles du séquestre, les deux modes, appels répétés, réponses perdues, plafond de frais

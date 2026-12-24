@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # TLS वाले 
 python3 -I bcn402.py -c server.json credits                  # भुगतान किए गए लेन-देन और बची इकाइयाँ
 ```
 
-रूट या तो आपकी अपनी सेवा तक प्रॉक्सी करता है (`upstream`) या डेमो है (`demo`: `quote` या `stats`)। अगर संसाधन 5xx के साथ विफल हो, तो इकाई लौटा दी जाती है।
+रूट या तो आपकी अपनी सेवा तक प्रॉक्सी करता है (`upstream`) या डेमो है (`demo`: `quote` या `stats`)। अगर संसाधन 4xx/5xx के साथ विफल हो, तो इकाई लौटा दी जाती है।
 
 एजेंट `bcn_fetch(url, max_price_bcn, units)` से ख़रीदता है:
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 ऑफ़लाइन परीक्षण: नियम, स्वीकृतियाँ, सीमाएँ, मेल, MCP, एक साथ दो प्रक्रियाएँ
-python3 -I test_bcn402.py     # 36 ऑफ़लाइन परीक्षण: HTTP पर x402 सर्वर, bcn_fetch, जाली ऑफ़र, SSRF
+python3 -I test_bcn402.py     # 50 ऑफ़लाइन परीक्षण: HTTP पर x402 सर्वर, bcn_fetch, जाली ऑफ़र, SSRF
 python3 -I test_notary.py     # 14 ऑफ़लाइन परीक्षण: मर्कल पथ, जाली रसीदें, खोए एंकर, शुल्क बजट, ऑडिट चेन
 python3 -I testnet_test.py    # docker में निजी टेस्टनेट: असली walletd और नोड, stdio पर MCP, CLI, x402, नोटरी, मेल
 python3 -I test_escrow.py     # 21 ऑफ़लाइन परीक्षण: एस्क्रो नियम, दोनों मोड, दोहराई गई कॉल, खोए उत्तर, शुल्क सीमा

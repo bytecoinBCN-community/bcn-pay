@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # TLS를 갖춘 ngi
 python3 -I bcn402.py -c server.json credits                  # 결제된 트랜잭션과 남은 단위
 ```
 
-라우트는 자신의 서비스로 프록시하거나(`upstream`) 데모입니다(`demo`: `quote` 또는 `stats`). 리소스가 5xx로 실패하면 단위를 돌려줍니다.
+라우트는 자신의 서비스로 프록시하거나(`upstream`) 데모입니다(`demo`: `quote` 또는 `stats`). 리소스가 4xx/5xx로 실패하면 단위를 돌려줍니다.
 
 에이전트는 `bcn_fetch(url, max_price_bcn, units)`로 구매합니다:
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 오프라인 테스트 47개: 규칙, 승인, 한도, 메일, MCP, 두 프로세스 동시 실행
-python3 -I test_bcn402.py     # 오프라인 테스트 36개: HTTP x402 서버, bcn_fetch, 위조 제안, SSRF
+python3 -I test_bcn402.py     # 오프라인 테스트 50개: HTTP x402 서버, bcn_fetch, 위조 제안, SSRF
 python3 -I test_notary.py     # 오프라인 테스트 14개: 머클 경로, 위조 영수증, 사라진 앵커, 수수료 예산, 감사 체인
 python3 -I testnet_test.py    # docker 안의 비공개 테스트넷: 실제 walletd와 노드, stdio MCP, CLI, x402, 공증인, 메일
 python3 -I test_escrow.py     # 오프라인 테스트 21개: 에스크로 규칙, 두 모드, 반복 호출, 사라진 응답, 수수료 상한

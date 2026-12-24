@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # TLS 付き nginx 
 python3 -I bcn402.py -c server.json credits                  # 支払い済みトランザクションと残り単位
 ```
 
-ルートは自分のサービスへのプロキシ（`upstream`）か、デモ（`demo`：`quote` または `stats`）です。リソースが 5xx で失敗すると単位は返却されます。
+ルートは自分のサービスへのプロキシ（`upstream`）か、デモ（`demo`：`quote` または `stats`）です。リソースが 4xx/5xx で失敗すると単位は返却されます。
 
 エージェントは `bcn_fetch(url, max_price_bcn, units)` で購入します：
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # オフラインテスト 47 件：ルール、承認、上限、メール、MCP、2 プロセス同時
-python3 -I test_bcn402.py     # オフラインテスト 36 件：HTTP 上の x402 サーバー、bcn_fetch、偽造オファー、SSRF
+python3 -I test_bcn402.py     # オフラインテスト 50 件：HTTP 上の x402 サーバー、bcn_fetch、偽造オファー、SSRF
 python3 -I test_notary.py     # オフラインテスト 14 件：マークルパス、偽造領収書、失われたアンカー、手数料予算、監査チェーン
 python3 -I testnet_test.py    # docker 内のプライベートテストネット：実際の walletd とノード、stdio 上の MCP、CLI、x402、公証人、メール
 python3 -I test_escrow.py     # オフラインテスト 21 件：エスクローのルール、両モード、繰り返し呼び出し、失われた応答、手数料の上限

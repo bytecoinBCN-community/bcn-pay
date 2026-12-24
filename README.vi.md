@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # đứng sau nginx
 python3 -I bcn402.py -c server.json credits                  # giao dịch đã trả và số đơn vị còn lại
 ```
 
-Một tuyến hoặc chuyển tiếp tới dịch vụ của bạn (`upstream`) hoặc là bản demo (`demo`: `quote` hoặc `stats`). Nếu tài nguyên lỗi 5xx, đơn vị được trả lại.
+Một tuyến hoặc chuyển tiếp tới dịch vụ của bạn (`upstream`) hoặc là bản demo (`demo`: `quote` hoặc `stats`). Nếu tài nguyên lỗi 4xx/5xx, đơn vị được trả lại.
 
 Tác tử mua bằng `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -242,7 +242,7 @@ Phí thợ đào được tìm bằng tìm kiếm nhị phân trên phí mỗi b
 
 ```bash
 python3 -I test_bcnpay.py     # 47 bài kiểm thử ngoại tuyến: quy tắc, phê duyệt, hạn mức, thư, MCP, hai tiến trình cùng lúc
-python3 -I test_bcn402.py     # 36 bài kiểm thử ngoại tuyến: máy chủ x402 qua HTTP, bcn_fetch, lời chào giả mạo, SSRF
+python3 -I test_bcn402.py     # 50 bài kiểm thử ngoại tuyến: máy chủ x402 qua HTTP, bcn_fetch, lời chào giả mạo, SSRF
 python3 -I test_notary.py     # 14 bài kiểm thử ngoại tuyến: đường Merkle, biên nhận giả, neo bị mất, ngân sách phí, chuỗi kiểm toán
 python3 -I testnet_test.py    # mạng thử nghiệm riêng trong docker: walletd và nút thật, MCP qua stdio, CLI, x402, công chứng, thư
 python3 -I test_escrow.py     # 21 bài kiểm thử ngoại tuyến: quy tắc ký quỹ, cả hai chế độ, gọi lặp lại, câu trả lời bị mất, trần phí

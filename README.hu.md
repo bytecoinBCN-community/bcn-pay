@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # nginx mögött, T
 python3 -I bcn402.py -c server.json credits                  # kifizetett tranzakciók és maradék egységek
 ```
 
-Egy útvonal vagy a saját szolgáltatására továbbít (`upstream`), vagy bemutató (`demo`: `quote` vagy `stats`). Ha az erőforrás 5xx-szel hibázik, az egységet visszaadja.
+Egy útvonal vagy a saját szolgáltatására továbbít (`upstream`), vagy bemutató (`demo`: `quote` vagy `stats`). Ha az erőforrás 4xx/5xx-szel hibázik, az egységet visszaadja.
 
 Az ügynök a `bcn_fetch(url, max_price_bcn, units)` hívással vásárol:
 
@@ -242,7 +242,7 @@ A `bcnescrow.py` teljesítéskori fizetést ad az ügynökök közé. A BCN rejt
 
 ```bash
 python3 -I test_bcnpay.py     # 47 offline teszt: szabályok, jóváhagyások, limitek, posta, MCP, két folyamat egyszerre
-python3 -I test_bcn402.py     # 36 offline teszt: x402-szerver HTTP-n, bcn_fetch, hamisított ajánlatok, SSRF
+python3 -I test_bcn402.py     # 50 offline teszt: x402-szerver HTTP-n, bcn_fetch, hamisított ajánlatok, SSRF
 python3 -I test_notary.py     # 14 offline teszt: Merkle-útvonalak, hamisított nyugták, elveszett horgonyok, díjkeret, auditlánc
 python3 -I testnet_test.py    # privát testnet dockerben: valódi walletd és csomópont, MCP stdio-n, CLI, x402, közjegyző, posta
 python3 -I test_escrow.py     # 21 offline teszt: letéti szabályok, mindkét mód, ismételt hívások, elveszett válaszok, díjplafon

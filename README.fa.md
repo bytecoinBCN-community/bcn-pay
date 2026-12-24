@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # behind nginx with
 python3 -I bcn402.py -c server.json credits                  # paid transactions and units left
 ```
 
-یک مسیر یا درخواست را به سرویس خودتان می‌فرستد (`upstream`) یا نمایشی است (`demo`: ‏`quote` یا `stats`). اگر منبع با خطای 5xx شکست بخورد، واحد پس داده می‌شود.
+یک مسیر یا درخواست را به سرویس خودتان می‌فرستد (`upstream`) یا نمایشی است (`demo`: ‏`quote` یا `stats`). اگر منبع با خطای 4xx/5xx شکست بخورد، واحد پس داده می‌شود.
 
 عامل با `bcn_fetch(url, max_price_bcn, units)` خرید می‌کند:
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 offline tests: rules, approvals, limits, mail, MCP, two processes at once
-python3 -I test_bcn402.py     # 36 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
+python3 -I test_bcn402.py     # 50 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
 python3 -I test_notary.py     # 14 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
 python3 -I testnet_test.py    # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402, notary, mail
 python3 -I test_escrow.py     # 21 offline tests: escrow rules, both modes, repeated calls, lost answers, fee cap

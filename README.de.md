@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # hinter nginx mit 
 python3 -I bcn402.py -c server.json credits                  # bezahlte Transaktionen und verbleibende Einheiten
 ```
 
-Eine Route leitet entweder an Ihren eigenen Dienst weiter (`upstream`) oder ist eine Demo (`demo`: `quote` oder `stats`). Scheitert die Ressource mit 5xx, wird die Einheit zurückgegeben.
+Eine Route leitet entweder an Ihren eigenen Dienst weiter (`upstream`) oder ist eine Demo (`demo`: `quote` oder `stats`). Scheitert die Ressource mit 4xx/5xx, wird die Einheit zurückgegeben.
 
 Der Agent kauft mit `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -242,7 +242,7 @@ Die Miner-Gebühr wird per binärer Suche über die Gebühr pro Byte von walletd
 
 ```bash
 python3 -I test_bcnpay.py     # 47 Offline-Tests: Regeln, Bestätigungen, Limits, Post, MCP, zwei Prozesse gleichzeitig
-python3 -I test_bcn402.py     # 36 Offline-Tests: x402-Server über HTTP, bcn_fetch, gefälschte Angebote, SSRF
+python3 -I test_bcn402.py     # 50 Offline-Tests: x402-Server über HTTP, bcn_fetch, gefälschte Angebote, SSRF
 python3 -I test_notary.py     # 14 Offline-Tests: Merkle-Pfade, gefälschte Belege, verlorene Anker, Gebührenbudget, Audit-Kette
 python3 -I testnet_test.py    # privates Testnetz in docker: echtes walletd und Knoten, MCP über stdio, CLI, x402, Notar, Post
 python3 -I test_escrow.py     # 21 Offline-Tests: Treuhand-Regeln, beide Modi, wiederholte Aufrufe, verlorene Antworten, Gebührenobergrenze

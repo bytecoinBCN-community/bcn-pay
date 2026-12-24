@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # TLS'li nginx arka
 python3 -I bcn402.py -c server.json credits                  # ödenmiş işlemler ve kalan birimler
 ```
 
-Bir rota ya kendi hizmetinize yönlendirir (`upstream`) ya da bir demodur (`demo`: `quote` veya `stats`). Kaynak 5xx ile başarısız olursa birim iade edilir.
+Bir rota ya kendi hizmetinize yönlendirir (`upstream`) ya da bir demodur (`demo`: `quote` veya `stats`). Kaynak 4xx/5xx ile başarısız olursa birim iade edilir.
 
 Ajan `bcn_fetch(url, max_price_bcn, units)` ile satın alır:
 
@@ -242,7 +242,7 @@ Madenci ücreti walletd'nin bayt başına ücreti üzerinde ikili arama ile yakl
 
 ```bash
 python3 -I test_bcnpay.py     # 47 çevrimdışı test: kurallar, onaylar, limitler, posta, MCP, aynı anda iki süreç
-python3 -I test_bcn402.py     # 36 çevrimdışı test: HTTP üzerinden x402 sunucusu, bcn_fetch, sahte teklifler, SSRF
+python3 -I test_bcn402.py     # 50 çevrimdışı test: HTTP üzerinden x402 sunucusu, bcn_fetch, sahte teklifler, SSRF
 python3 -I test_notary.py     # 14 çevrimdışı test: Merkle yolları, sahte makbuzlar, kayıp çapalar, ücret bütçesi, denetim zinciri
 python3 -I testnet_test.py    # docker içinde özel test ağı: gerçek walletd ve düğüm, stdio üzerinden MCP, CLI, x402, noter, posta
 python3 -I test_escrow.py     # 21 çevrimdışı test: emanet kuralları, iki mod, tekrarlanan çağrılar, kayıp yanıtlar, ücret tavanı

@@ -107,6 +107,10 @@ def is_public_ip(a):
                 return False
     return True
 X402_NETWORK = {"main": "bytecoin:mainnet", "test": "bytecoin:testnet"}
+X402_CALL_SCHEMA = {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
+                    "properties": {"required": {"type": "boolean"},
+                                   "id": {"type": "string", "minLength": 16, "maxLength": 128}},
+                    "required": ["required"]}
 
 
 class PayError(Exception):
@@ -184,6 +188,9 @@ CREATE TABLE IF NOT EXISTS invoices (
 CREATE TABLE IF NOT EXISTS x402 (
   id TEXT PRIMARY KEY, created REAL NOT NULL, rkey TEXT NOT NULL, url TEXT NOT NULL, resource TEXT NOT NULL,
   accepted TEXT NOT NULL, nonce TEXT NOT NULL, units INTEGER NOT NULL, remaining INTEGER NOT NULL, proof TEXT);
+CREATE TABLE IF NOT EXISTS x402_calls (
+  payment TEXT NOT NULL, request TEXT NOT NULL, call_id TEXT NOT NULL, created REAL NOT NULL,
+  PRIMARY KEY (payment, request));
 CREATE TABLE IF NOT EXISTS notes (
   hash TEXT PRIMARY KEY, created REAL NOT NULL, label TEXT, salted INTEGER NOT NULL, salt TEXT, notary TEXT NOT NULL,
   status TEXT NOT NULL, receipt TEXT);
@@ -933,6 +940,17 @@ class BcnPay:
         if r.get("amount") is not None:
             out["amount_bcn"] = bcn(int(r["amount"]))
         out["ours"] = out.get("address") == self.address()
+        # a proof is valid also for coins the payer locked for years: say so
+        try:
+            t = self.wallet.call("get_raw_transaction", {"hash": out.get("transaction_hash")}).get("transaction") or {}
+            lock = int(t.get("unlock_block_or_timestamp") or 0) if t.get("hash") == out.get("transaction_hash") else None
+        except (PayError, TypeError, ValueError, AttributeError):
+            lock = None
+        if lock is None:
+            out["time_lock"] = "not checked: this wallet service could not read the transaction"
+        elif lock:
+            out["time_lock"] = lock
+            out["warning"] = "These coins are time-locked until this block or Unix time: do not treat them as paid yet."
         return out
 
     def recent(self, limit=10):
@@ -1140,16 +1158,41 @@ class BcnPay:
                 self.store.q("UPDATE x402 SET proof = ? WHERE id = ?", (proof, row["id"]))
         payload = {"x402Version": 2, "resource": json.loads(row["resource"]), "accepted": acc,
                    "payload": {"transaction": p["tx_hash"], "sendproof": proof}}
+        # Name the call (x402 payment-identifier). If the answer gets lost, the same request sent again within an
+        # hour carries the same name, and the seller repeats its answer instead of charging another unit.
+        target = url or row["url"]
+        request = sha256hex(json.dumps([method, target, headers.get("Content-Type", ""), sha256hex(data)]).encode())
+        with self.store.tx():
+            self.store.q("DELETE FROM x402_calls WHERE created < ?", (self.now() - 3600,))
+            self.store.q("INSERT OR IGNORE INTO x402_calls (payment, request, call_id, created) VALUES (?,?,?,?)",
+                         (row["id"], request, "call_" + secrets.token_hex(16), self.now()))
+            call = self.store.q("SELECT call_id FROM x402_calls WHERE payment = ? AND request = ?",
+                                (row["id"], request))[0]["call_id"]
+        payload["extensions"] = {"payment-identifier": {"info": {"required": False, "id": call},
+                                                        "schema": X402_CALL_SCHEMA}}
         h = dict(headers)
         h["PAYMENT-SIGNATURE"] = base64.b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode()
-        status, hdrs, resp, cut = self._http(method, url or row["url"], h, data or None)
+        try:
+            status, hdrs, resp, cut = self._http(method, target, h, data or None)
+        except PayError as e:
+            raise PayError(f"{e}; the payment is kept. Repeat the same bcn_fetch call within an hour: a seller that "
+                           "supports payment-identifier will not charge a lost answer twice", payment=row["id"])
         settle = {}
         if hdrs.get("payment-response"):
             try:
                 settle = json.loads(base64.b64decode(hdrs["payment-response"]))
             except ValueError:
                 settle = {}
+        if not isinstance(settle, dict):
+            settle = {}
         credit = (settle.get("extensions") or {}).get("bcn-credit") or {}
+        if settle.get("success") or status in (400, 402):    # a real answer from the seller: this call is over
+            with self.store.tx():
+                self.store.q("DELETE FROM x402_calls WHERE payment = ? AND request = ?", (row["id"], request))
+        if status == 409 and not settle.get("success"):
+            return {"status": "seller_busy", "payment": row["id"], "tx_hash": p["tx_hash"], "retry_after_seconds": 10,
+                    "next_step": "The seller is still working on this same call. Repeat it in a few seconds; nothing "
+                                 "more will be paid."}
         try:
             retry = max(1, min(3600, int(hdrs.get("retry-after", "60"))))
         except ValueError:                                   # Retry-After may also be an HTTP date
@@ -1159,7 +1202,7 @@ class BcnPay:
                     "retry_after_seconds": retry,
                     "next_step": f"The payment is not in a block yet. Call bcn_fetch again with payment=\"{row['id']}\" "
                                  "in a minute or two; nothing more will be paid."}
-        if status in (400, 402):
+        if status in (400, 402) and not settle.get("success"):   # with success it is the resource's own error
             with self.store.tx():
                 self.store.q("UPDATE x402 SET remaining = 0 WHERE id = ?", (row["id"],))
             if quiet:
@@ -1181,7 +1224,7 @@ class BcnPay:
             extra.update(status="seller_error", paid=accepted,
                          note=f"the seller answered HTTP {status}; this is not the resource you paid for. "
                               f"Try again later with payment=\"{row['id']}\"." +
-                              (" The seller says the unit was given back." if accepted else ""))
+                              (" units_left shows whether the unit was given back." if accepted else ""))
             if status >= 500:
                 extra["retry_after_seconds"] = retry
         elif not accepted:

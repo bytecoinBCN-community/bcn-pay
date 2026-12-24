@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # зад nginx с T
 python3 -I bcn402.py -c server.json credits                  # платени транзакции и оставащи единици
 ```
 
-Маршрутът или препраща към ваша собствена услуга (`upstream`), или е демо (`demo`: `quote` или `stats`). Ако ресурсът се провали с 5xx, единицата се връща.
+Маршрутът или препраща към ваша собствена услуга (`upstream`), или е демо (`demo`: `quote` или `stats`). Ако ресурсът се провали с 4xx/5xx, единицата се връща.
 
 Агентът купува с `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -242,7 +242,7 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 офлайн теста: правила, одобрения, лимити, поща, MCP, два процеса едновременно
-python3 -I test_bcn402.py     # 36 офлайн теста: x402 сървър по HTTP, bcn_fetch, фалшиви оферти, SSRF
+python3 -I test_bcn402.py     # 50 офлайн теста: x402 сървър по HTTP, bcn_fetch, фалшиви оферти, SSRF
 python3 -I test_notary.py     # 14 офлайн теста: пътища на Меркъл, фалшиви разписки, изгубени котви, бюджет за такси, одитна верига
 python3 -I testnet_test.py    # частна тестова мрежа в docker: истински walletd и възел, MCP през stdio, CLI, x402, нотариус, поща
 python3 -I test_escrow.py     # 21 офлайн теста: правила на ескроуто, двата режима, повторни извиквания, изгубени отговори, таван на таксата

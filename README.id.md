@@ -164,7 +164,7 @@ python3 -I bcn402.py -c server.json serve                    # di belakang nginx
 python3 -I bcn402.py -c server.json credits                  # transaksi yang dibayar dan sisa unit
 ```
 
-Sebuah rute meneruskan ke layanan Anda sendiri (`upstream`) atau berupa demo (`demo`: `quote` atau `stats`). Jika sumber daya gagal dengan 5xx, unitnya dikembalikan.
+Sebuah rute meneruskan ke layanan Anda sendiri (`upstream`) atau berupa demo (`demo`: `quote` atau `stats`). Jika sumber daya gagal dengan 4xx/5xx, unitnya dikembalikan.
 
 Agen membeli dengan `bcn_fetch(url, max_price_bcn, units)`:
 
@@ -242,7 +242,7 @@ Biaya penambang didekati dengan pencarian biner atas biaya per byte walletd. Tar
 
 ```bash
 python3 -I test_bcnpay.py     # 47 uji luring: aturan, persetujuan, batas, surat, MCP, dua proses sekaligus
-python3 -I test_bcn402.py     # 36 uji luring: server x402 lewat HTTP, bcn_fetch, penawaran palsu, SSRF
+python3 -I test_bcn402.py     # 50 uji luring: server x402 lewat HTTP, bcn_fetch, penawaran palsu, SSRF
 python3 -I test_notary.py     # 14 uji luring: jalur Merkle, tanda terima palsu, jangkar hilang, anggaran biaya, rantai audit
 python3 -I testnet_test.py    # jaringan uji privat di docker: walletd dan node sungguhan, MCP lewat stdio, CLI, x402, notaris, surat
 python3 -I test_escrow.py     # 21 uji luring: aturan escrow, kedua mode, panggilan berulang, jawaban hilang, batas atas biaya
