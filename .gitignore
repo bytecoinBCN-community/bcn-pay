@@ -15,3 +15,5 @@ notary-data/
 *.mnemonic
 *.key
 .mcp.json
+node_modules/
+package-lock.json

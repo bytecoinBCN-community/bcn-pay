@@ -1,6 +1,6 @@
 # Scheme: `exact` on Bytecoin (BCN), `transaction-proof` binding
 
-Status: draft, 24.12.2026. Implemented by `bcn402.py` (seller) and `bcn_fetch` in `bcnpay.py` (buyer), tested on private test networks only. **Not submitted to x402.** Built on the x402 document [`scheme_exact_transaction_proof.md`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_transaction_proof.md) v1.0 (merged 16.12.2026). The older prepaid scheme is [SCHEME_BCN.md](SCHEME_BCN.md); a section below compares the two.
+Status: draft, 24.12.2026. Implemented by `bcn402.py` (seller) and `bcn_fetch` in `bcnpay.py` (buyer), tested on private test networks only. **Not submitted to x402.** Built on the x402 document [`scheme_exact_transaction_proof.md`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_transaction_proof.md) v1.0 (merged 16.12.2026, with the note on lost answers of 22.12.2026). The older prepaid scheme is [SCHEME_BCN.md](SCHEME_BCN.md); a section below compares the two.
 
 ## Summary
 
@@ -127,4 +127,5 @@ A seller can list both in `accepts[]`: `transaction-proof` for general x402 clie
 - `bcn402.py` selling over HTTP with that wallet and a real node, same day: one payment gave one answer. Refused: a payment still in the pool, too few confirmations, another request, too little, paid to someone else, time-locked, a wrong secret, a second use, an expired proof.
 - `bcn_fetch` buying from that server with a real wallet, same day: one payment, one answer.
 - After the review fixes, 25.12.2026: both private-network tests passed again with a real node and `walletd` 3.5.1-p5. The refusal of version 1 transactions, the wallet on another branch and the flood limits were tested offline only.
-- Not done: a purchase between this code and an x402 program written by someone else, and any run on the main network.
+- With the official x402 libraries 2.35.0 (`interop/`), 25.12.2026, private test network, real node and wallets: the buyer `@x402/fetch` bought from `bcn402.py`, and `bcn_fetch` bought from the seller `@x402/express`, each with GET and POST. The libraries do not know this method yet, so the BCN part for them (`interop/bcn.mjs`) is ours, written separately from the Python code. This checks the HTTP side and that two programs agree on the binding.
+- Not done: a purchase from or by an implementation of `transaction-proof` written by someone else (we found none on 25.12.2026 that uses mode `commitment`), and any run on the main network.
