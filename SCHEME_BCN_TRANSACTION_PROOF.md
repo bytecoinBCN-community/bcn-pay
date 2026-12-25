@@ -1,6 +1,6 @@
 # Scheme: `exact` on Bytecoin (BCN), `transaction-proof` binding
 
-Status: draft, 24.12.2026. **Not implemented and not submitted to x402.** Built on the x402 document [`scheme_exact_transaction_proof.md`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_transaction_proof.md) v1.0 (merged 16.12.2026). What `bcn402.py` runs today is [SCHEME_BCN.md](SCHEME_BCN.md); the last section compares the two.
+Status: draft, 24.12.2026. Implemented by `bcn402.py` (seller) and `bcn_fetch` in `bcnpay.py` (buyer), tested on private test networks only. **Not submitted to x402.** Built on the x402 document [`scheme_exact_transaction_proof.md`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_transaction_proof.md) v1.0 (merged 16.12.2026). The older prepaid scheme is [SCHEME_BCN.md](SCHEME_BCN.md); a section below compares the two.
 
 ## Summary
 
@@ -42,11 +42,16 @@ In step 3 of the parent's `/settle` the facilitator MUST also check:
 1. **Transfer:** a view-only wallet of `payTo` finds the transaction, and the outputs to `payTo` add up to at least `amount`. Outputs to other addresses, change included, do not count.
 2. **No time lock:** `unlock_block_or_timestamp` is 0. Otherwise the payer can "pay" with coins that stay locked for years. Refuse with `invalid_exact_transaction_proof_transfer_mismatch`.
 3. **Not a mining reward:** the transaction is not a coinbase transaction.
-4. **Commitment:** exactly one Payment ID is present and equals `expectedCommitment`.
+4. **Commitment:** the Payment ID, as `bytecoind` reports it, equals `expectedCommitment`.
+5. **Transaction version:** `raw_transaction.version` is 4 (Amethyst) or later. The chain still accepts version 1, where output keys do not depend on the inputs. A payer can repeat such a key; a view-only wallet counts every copy, and the seller can spend only one. Refuse with `invalid_exact_transaction_proof_transfer_mismatch`.
 
 A transaction still in the pool is not included yet: return `invalid_exact_transaction_proof_transaction_not_found`, which the client may retry. Included with too few confirmations is `settlement_pending`.
 
+A wallet that does not list the transaction proves nothing while it follows another branch. Before the final answer `transfer_mismatch`, check that the wallet's top block is in the main chain of the nodes; until then the answer is `settlement_pending`.
+
 The view-only wallet SHOULD follow a node its operator trusts. Several nodes run by different people reduce the risk of a node that shows a false chain.
+
+`extra.minConfirmations` (integer, optional, informative) tells the client how many confirmations the facilitator waits for.
 
 `maxTimeoutSeconds`: 7200 is a reasonable start. Blocks are about two minutes apart, and miners set their timestamps within the network's limits, so a short bound would refuse honest payments.
 
@@ -76,7 +81,7 @@ commitment  7277377bbf18a3220f4567eb475c6caf11b757ac7669586c9089b1e9a5ab01ab
 
 ## Compared with SCHEME_BCN.md
 
-| | SCHEME_BCN.md (running) | this binding |
+| | SCHEME_BCN.md | this binding |
 | --- | --- | --- |
 | Payment ID | the seller's HMAC nonce | the client's commitment |
 | Proof | sendproof, checked by nodes | secret plus the seller's view-only wallet |
@@ -87,9 +92,39 @@ commitment  7277377bbf18a3220f4567eb475c6caf11b757ac7669586c9089b1e9a5ab01ab
 
 A seller can list both in `accepts[]`: `transaction-proof` for general x402 clients and prepaid units for bcn-pay.
 
+## Running it with bcn402
+
+`bcn402.py` is the resource server and its own facilitator in one process.
+
+1. Make a separate wallet for x402 sales and keep it offline. Export a view-only copy: `walletd --wallet-file=shop.wallet --export-view-only=shop-view.wallet`. Do not add `--view-outgoing-addresses`.
+2. On the server, run `walletd` with `shop-view.wallet` only, on 127.0.0.1.
+3. In `server.json` set `pay_to` to the address of that wallet and `view_wallet_url` to `http://127.0.0.1:8070/json_rpc` (`view_wallet_auth`: `user:password`, if the wallet has one). `public_url` must be the exact address buyers use.
+
+- **Two offers:** every 402 then lists the prepaid units first and `transaction-proof` second.
+- **Wallet trouble:** the second offer is left out while the wallet is down, out of sync, on another network or not the owner of `pay_to`. The server does not start with a wallet that can spend.
+- **Who checks what:** the nodes in `nodes` must agree on the block, its time, the Payment ID and the lock (`quorum`). The wallet finds the seller's coins, and it must see them in the same block.
+- **Request binding:** on by default, profile `http:1` with the header `content-type`. The payment buys only the request it was made for: method, full address, body. `"bind_request": false` on a route turns it off. Such a payment names no address: two bcn402 servers with the same `pay_to` and price would each accept it once. Give every server with unbound routes a `pay_to` of its own.
+- **Long addresses:** the offer repeats the full address in a header. Above `max_offer_bytes` (3000) the second offer is left out, because nginx answers 502 when the headers do not fit into `proxy_buffer_size` (4 KB by default). For long queries raise both.
+- **Floods:** a payment that the view wallet recognises has its own budget of node checks. Unknown transactions get a quarter of `max_checks_per_minute`.
+- **Failed resource:** after a 5xx or 4xx answer the same payload may be presented again for the same request. This is the server's own rule on top of x402; the payment is still recorded once.
+- **Lost answer:** `payment-identifier` works as in SCHEME_BCN.md, and the stored answer needs the secret too.
+- **Changing a price** or `pay_to` refuses payments already made on the old terms. Stop offering the route for `proof_max_age_seconds` first.
+
+## Buying with bcn_fetch
+
+- **Choice:** prepaid units are preferred when a seller offers both. `transaction-proof` is used with sellers that offer nothing else in BCN.
+- **Before paying:** the terms, the address and the request hash are checked against the request the agent really makes. An offer that does not fit is not paid. The owner's limits and approval apply as to any payment. An offer without request binding does not name the site, so on a new site it waits for the owner even if the address is known (`x402_trusted_hosts`).
+- **Secret:** it is stored with the payment before anything is broadcast. It is not shown to the agent or written to the audit log.
+- **One payment, one request:** to continue a payment, the agent repeats the same method, body and content type. Another request needs another payment.
+- **Time:** the agent must come back within `maxTimeoutSeconds` after the block. A payment that waits for the owner expires when its terms are older than that, less `x402_min_offer_minutes`.
+- **Refusal:** if the seller refuses the proof, the agent gets an error; a second payment never follows within the same call. The payment is written off only after a final answer (`expired`, `commitment`, `insufficient_amount`, `transfer_mismatch`, `duplicate_settlement`) or an hour after its time limit. After any other refusal it is kept, and the same call presents it again.
+
 ## What was checked
 
 - The carrier, recipient detection, amount, time-lock field and missing payer were read in the source of `walletd` 3.5.1.
 - That a sendproof stays valid for a time-locked payment: confirmed on a private test network with a real node, 24.12.2026.
 - The facilitator's side with a real view-only `walletd` 3.5.1-p3 on a private test network, 24.12.2026 (`viewonly_test.py`): it sees the exact amount, the commitment, the block, its time and depth; a copied Payment ID paid to someone else gives nothing; the payer's address is not visible; the wallet cannot spend.
-- Not done: a server that settles this scheme over HTTP.
+- `bcn402.py` selling over HTTP with that wallet and a real node, same day: one payment gave one answer. Refused: a payment still in the pool, too few confirmations, another request, too little, paid to someone else, time-locked, a wrong secret, a second use, an expired proof.
+- `bcn_fetch` buying from that server with a real wallet, same day: one payment, one answer.
+- After the review fixes, 25.12.2026: both private-network tests passed again with a real node and `walletd` 3.5.1-p5. The refusal of version 1 transactions, the wallet on another branch and the flood limits were tested offline only.
+- Not done: a purchase between this code and an x402 program written by someone else, and any run on the main network.

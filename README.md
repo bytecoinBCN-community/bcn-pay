@@ -13,7 +13,7 @@ Three Python programs, standard library only (Python 3.8+). Licence LGPLv3 (text
 | Program | What it is |
 | --- | --- |
 | `bcnpay.py` | MCP server for the agent, and the owner's command line |
-| `bcn402.py` | Sells HTTP resources for BCN under x402 ([SCHEME_BCN.md](SCHEME_BCN.md)); needs no wallet |
+| `bcn402.py` | Sells HTTP resources for BCN under x402 ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); needs no wallet |
 | `bcnnotary.py` | Timestamps hashes on the chain; anyone can check its receipts on any node |
 
 ## What the agent gets
@@ -55,6 +55,7 @@ There is no tool for approving, rejecting or changing limits. Only a person does
 | `fetch_allow_hosts` | `[]` | Hosts (`host` or `host:port`) the agent may contact with `bcn_fetch` and the notary tools. Empty: any public host |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` that `bcn_fetch` may reach over http or on a private address (tests only) |
 | `x402_min_offer_minutes` | `30` | An x402 offer that expires sooner is not paid, not even after approval |
+| `x402_trusted_hosts` | `[]` | Hosts (`host` or `host:port`) trusted to sell for the addresses in `allowlist`. On any other host the first x402 purchase waits for you, unless the payment is bound to the request. The host of `notary_url` is always trusted |
 | `node_url` | public node | Node on which notary receipts are checked |
 | `notary_url` | — | Default notary for `bcn_notarize` |
 
@@ -172,13 +173,13 @@ The agent buys with `bcn_fetch(url, max_price_bcn, units)`:
 1. The first call pays `price × units`, under the same owner's rules as `bcn_pay`. It answers `waiting_for_confirmation`, because nodes verify a sendproof only after the transaction is in a block, about 2 minutes.
 2. The agent repeats the call with `payment=<id>`, gets the resource and sees `units_left`.
 3. Further calls to the same URL path use the remaining units with no new transaction.
-4. A recipient not in `allowlist` waits for the owner as usual. After approval the agent continues with `payment=<id>`.
+4. A recipient not in `allowlist` waits for the owner as usual. So does the first purchase from a new site, even for a known address: a site can show a known shop's offer and use the purchase itself. List your sellers in `x402_trusted_hosts` to skip this. After approval the agent continues with `payment=<id>`.
 
 `bcn_fetch` accepts only `https://` URLs on public addresses. It does not follow redirects, and it connects to the address it checked. Without that, an agent could reach walletd or other local services through it. For a test you may allow one `host:port` in `x402_allow_http` and `x402_allow_private`.
 
 **`bcn_fetch` is a way out for data.** A request, paid or free, can carry up to 64 KB to any public https host, and the owner does not see its text beforehand. Every request is written to the audit log with its URL, size and the SHA-256 of its body. To limit where the agent can send anything at all, list the hosts in `fetch_allow_hosts`. The body that comes back is marked as untrusted data.
 
-`bcn402` asks the nodes about at most `max_checks_per_minute` (120) new proofs a minute and answers 503 above that, so a flood of invalid proofs cannot load the nodes.
+`bcn402` asks the nodes about at most `max_checks_per_minute` (120) new proofs a minute and answers 503 above that, so a flood of invalid proofs cannot load the nodes. `transaction-proof` payments have a count of their own, where made-up transactions cannot use up the share of real ones. Limit requests per address in nginx as well (`limit_req`).
 
 ## Agent mail (Copper messages)
 
@@ -241,10 +242,10 @@ The miner fee is approached by a binary search over walletd's fee per byte. It r
 
 ```bash
 python3 -I test_bcnpay.py     # 47 offline tests: rules, approvals, limits, mail, MCP, two processes at once
-python3 -I test_bcn402.py     # 50 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
+python3 -I test_bcn402.py     # 99 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
 python3 -I test_notary.py     # 14 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
 python3 -I testnet_test.py    # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402, notary, mail
-python3 -I test_escrow.py     # 21 offline tests: escrow rules, both modes, repeated calls, lost answers, fee cap
+python3 -I test_escrow.py     # 25 offline tests: escrow rules, both modes, repeated calls, lost answers, fee cap
 HL_DIR=<hidden-v5> python3 escrowtest.py   # private testnet with the hidden layer: both modes, relay, refund, approval
 ```
 

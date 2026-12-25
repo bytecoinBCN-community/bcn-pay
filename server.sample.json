@@ -8,6 +8,7 @@
  "quorum": 2,
  "min_confirmations": 1,
  "nonce_ttl_hours": 48,
+ "view_wallet_url": "",
  "data_dir": "bcn402-data",
  "routes": {
   "/api/report": {"price_bcn": "5", "description": "Daily report", "mime": "application/json", "max_units": 30,

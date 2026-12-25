@@ -11,7 +11,7 @@ Python 프로그램 세 개로 이루어져 있으며 표준 라이브러리만 
 | 프로그램 | 설명 |
 | --- | --- |
 | `bcnpay.py` | 에이전트용 MCP 서버이자 소유자용 명령줄 |
-| `bcn402.py` | x402 방식으로 HTTP 리소스를 BCN에 판매([SCHEME_BCN.md](SCHEME_BCN.md)); 지갑이 필요 없음 |
+| `bcn402.py` | x402 방식으로 HTTP 리소스를 BCN에 판매([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); 지갑이 필요 없음 |
 | `bcnnotary.py` | 체인에 해시의 타임스탬프를 기록; 영수증은 누구나 아무 노드에서나 검증 가능 |
 
 ## 에이전트가 받는 도구
@@ -53,6 +53,7 @@ Python 프로그램 세 개로 이루어져 있으며 표준 라이브러리만 
 | `fetch_allow_hosts` | `[]` | 에이전트가 `bcn_fetch`와 공증 도구로 접속할 수 있는 호스트(`host` 또는 `host:port`). 비어 있으면 모든 공개 호스트 |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `bcn_fetch`가 http나 사설 주소로 접속할 수 있는 `host:port`(테스트 전용) |
 | `x402_min_offer_minutes` | `30` | 이보다 빨리 만료되는 x402 제안은 승인 후에도 지불하지 않음 |
+| `x402_trusted_hosts` | `[]` | `allowlist`의 주소를 대신해 판매해도 된다고 신뢰하는 호스트(`host` 또는 `host:port`). 다른 호스트에서는 결제가 요청에 묶여 있지 않으면 첫 x402 구매가 소유자의 승인을 기다림. `notary_url`의 호스트는 항상 신뢰함 |
 | `node_url` | 공개 노드 | 공증 영수증을 검증하는 노드 |
 | `notary_url` | — | `bcn_notarize`의 기본 공증인 |
 
@@ -242,10 +243,10 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 오프라인 테스트 47개: 규칙, 승인, 한도, 메일, MCP, 두 프로세스 동시 실행
-python3 -I test_bcn402.py     # 오프라인 테스트 50개: HTTP x402 서버, bcn_fetch, 위조 제안, SSRF
+python3 -I test_bcn402.py     # 오프라인 테스트 99개: HTTP x402 서버, bcn_fetch, 위조 제안, SSRF
 python3 -I test_notary.py     # 오프라인 테스트 14개: 머클 경로, 위조 영수증, 사라진 앵커, 수수료 예산, 감사 체인
 python3 -I testnet_test.py    # docker 안의 비공개 테스트넷: 실제 walletd와 노드, stdio MCP, CLI, x402, 공증인, 메일
-python3 -I test_escrow.py     # 오프라인 테스트 21개: 에스크로 규칙, 두 모드, 반복 호출, 사라진 응답, 수수료 상한
+python3 -I test_escrow.py     # 오프라인 테스트 25개: 에스크로 규칙, 두 모드, 반복 호출, 사라진 응답, 수수료 상한
 HL_DIR=<hidden-v5> python3 escrowtest.py   # 숨김 계층이 있는 비공개 테스트넷: 두 모드, 릴레이, 환불, 승인
 ```
 

@@ -62,6 +62,12 @@ bcn-pay uses the lock in two ways.
   - receivers not in `escrow_allowlist`, when `unknown_recipient` is `approve`.
 
   The owner approves them with `bcnpay.py approve es_...`.
+- **A claim and a refund are spending too.** Each needs `allow_send` and room in `max_per_day_bcn` for its carrier
+  fee. If the daily limit is used up, a seller's claim may miss block T, and a buyer's refund waits until there is room
+  again (the money is not lost: after T only the buyer can take it). Leave room for these fees.
+- `escrow_min_claim_bcn` (default `0`, no floor): locks that pay less are not claimed. Anyone can make small locks for
+  an agent, and each claim costs a carrier fee; set the floor above that fee. A claim or refund whose carrier cost as
+  much as the lock or more is answered with a `warning`.
 - `escrow_min_hours` and `escrow_max_hours` limit how long the money may be locked.
 - `escrow_max_carrier_fee_bcn` refuses to lock when the layer asks more BCN per record than this.
 - When escrow is on, its settings become part of the policy hash. When it is off, the hash is unchanged.
@@ -94,7 +100,10 @@ bcn-pay uses the lock in two ways.
 ```
 
 - **Hidden-layer wallet.** `escrow_wallet` is the agent's wallet file. Like the walletd password, the agent must not be
-  able to read it.
+  able to read it. Keep it at mode 600; bcn-pay warns when other users can read it.
+- **Hidden-layer node.** bcn-pay takes a lock's end from `escrow_node`, but only as `claimed` or `refunded`, and it
+  keeps a revealed key only if its SHA-256 is the lock's hash. In `key` mode a hash whose lock was already claimed is
+  refused: its key is public.
 - **Carrier fees.** The carrier fees are paid in BCN from `escrow_walletd`, which needs patch 0005. If
   `escrow_bcn_address` is empty, bcn-pay's own address is used.
 - **Seller without BCN.** A seller with no BCN can claim through `escrow_relay`. The relay takes its price out of the

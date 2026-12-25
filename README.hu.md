@@ -11,7 +11,7 @@ Három Python-program, csak szabványos könyvtárral (Python 3.8+). Licenc: LGP
 | Program | Mi ez |
 | --- | --- |
 | `bcnpay.py` | MCP-szerver az ügynöknek és parancssor a tulajdonosnak |
-| `bcn402.py` | HTTP-erőforrásokat árul BCN-ért x402 szerint ([SCHEME_BCN.md](SCHEME_BCN.md)); nem kell hozzá tárca |
+| `bcn402.py` | HTTP-erőforrásokat árul BCN-ért x402 szerint ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); nem kell hozzá tárca |
 | `bcnnotary.py` | Hasheket időbélyegez a láncon; a nyugtáit bárki ellenőrizheti bármelyik csomóponton |
 
 ## Mit kap az ügynök
@@ -53,6 +53,7 @@ Nincs eszköz jóváhagyásra, elutasításra vagy a limitek módosítására. E
 | `fetch_allow_hosts` | `[]` | Hosztok (`host` vagy `host:port`), amelyeket az ügynök a `bcn_fetch`-csel és a közjegyzői eszközökkel elérhet. Üres: bármely nyilvános hoszt |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port`, amelyet a `bcn_fetch` http-n vagy privát címen elérhet (csak teszthez) |
 | `x402_min_offer_minutes` | `30` | A hamarabb lejáró x402-ajánlatot nem fizeti ki, jóváhagyás után sem |
+| `x402_trusted_hosts` | `[]` | Hosztok (`host` vagy `host:port`), amelyek az `allowlist` címei nevében árusíthatnak. Minden más hoszton az első x402-vásárlás az Ön jóváhagyására vár, kivéve, ha a fizetés a kéréshez van kötve. A `notary_url` hosztja mindig megbízható |
 | `node_url` | nyilvános csomópont | Csomópont, amelyen a közjegyzői nyugtákat ellenőrzi |
 | `notary_url` | — | Alapértelmezett közjegyző a `bcn_notarize`-hoz |
 
@@ -242,10 +243,10 @@ A `bcnescrow.py` teljesítéskori fizetést ad az ügynökök közé. A BCN rejt
 
 ```bash
 python3 -I test_bcnpay.py     # 47 offline teszt: szabályok, jóváhagyások, limitek, posta, MCP, két folyamat egyszerre
-python3 -I test_bcn402.py     # 50 offline teszt: x402-szerver HTTP-n, bcn_fetch, hamisított ajánlatok, SSRF
+python3 -I test_bcn402.py     # 99 offline teszt: x402-szerver HTTP-n, bcn_fetch, hamisított ajánlatok, SSRF
 python3 -I test_notary.py     # 14 offline teszt: Merkle-útvonalak, hamisított nyugták, elveszett horgonyok, díjkeret, auditlánc
 python3 -I testnet_test.py    # privát testnet dockerben: valódi walletd és csomópont, MCP stdio-n, CLI, x402, közjegyző, posta
-python3 -I test_escrow.py     # 21 offline teszt: letéti szabályok, mindkét mód, ismételt hívások, elveszett válaszok, díjplafon
+python3 -I test_escrow.py     # 25 offline teszt: letéti szabályok, mindkét mód, ismételt hívások, elveszett válaszok, díjplafon
 HL_DIR=<hidden-v5> python3 escrowtest.py   # privát testnet a rejtett réteggel: mindkét mód, relay, visszatérítés, jóváhagyás
 ```
 

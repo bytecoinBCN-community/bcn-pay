@@ -11,7 +11,7 @@ Tiga program Python, hanya pustaka standar (Python 3.8+). Lisensi LGPLv3 (teks d
 | Program | Apa itu |
 | --- | --- |
 | `bcnpay.py` | Server MCP untuk agen, dan baris perintah pemilik |
-| `bcn402.py` | Menjual sumber daya HTTP seharga BCN menurut x402 ([SCHEME_BCN.md](SCHEME_BCN.md)); tidak perlu dompet |
+| `bcn402.py` | Menjual sumber daya HTTP seharga BCN menurut x402 ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); tidak perlu dompet |
 | `bcnnotary.py` | Memberi cap waktu pada hash di rantai; siapa pun dapat memeriksa tanda terimanya di node mana pun |
 
 ## Yang didapat agen
@@ -53,6 +53,7 @@ Tidak ada alat untuk menyetujui, menolak, atau mengubah batas. Itu hanya dilakuk
 | `fetch_allow_hosts` | `[]` | Host (`host` atau `host:port`) yang boleh dihubungi agen dengan `bcn_fetch` dan alat notaris. Kosong: host publik mana pun |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` yang boleh dicapai `bcn_fetch` lewat http atau di alamat privat (hanya untuk uji) |
 | `x402_min_offer_minutes` | `30` | Penawaran x402 yang kedaluwarsa lebih cepat tidak dibayar, bahkan setelah disetujui |
+| `x402_trusted_hosts` | `[]` | Host (`host` atau `host:port`) yang dipercaya menjual atas nama alamat di `allowlist`. Di host lain, pembelian x402 pertama menunggu Anda, kecuali pembayaran terikat pada permintaan. Host `notary_url` selalu dipercaya |
 | `node_url` | node publik | Node tempat tanda terima notaris diperiksa |
 | `notary_url` | — | Notaris bawaan untuk `bcn_notarize` |
 
@@ -242,10 +243,10 @@ Biaya penambang didekati dengan pencarian biner atas biaya per byte walletd. Tar
 
 ```bash
 python3 -I test_bcnpay.py     # 47 uji luring: aturan, persetujuan, batas, surat, MCP, dua proses sekaligus
-python3 -I test_bcn402.py     # 50 uji luring: server x402 lewat HTTP, bcn_fetch, penawaran palsu, SSRF
+python3 -I test_bcn402.py     # 99 uji luring: server x402 lewat HTTP, bcn_fetch, penawaran palsu, SSRF
 python3 -I test_notary.py     # 14 uji luring: jalur Merkle, tanda terima palsu, jangkar hilang, anggaran biaya, rantai audit
 python3 -I testnet_test.py    # jaringan uji privat di docker: walletd dan node sungguhan, MCP lewat stdio, CLI, x402, notaris, surat
-python3 -I test_escrow.py     # 21 uji luring: aturan escrow, kedua mode, panggilan berulang, jawaban hilang, batas atas biaya
+python3 -I test_escrow.py     # 25 uji luring: aturan escrow, kedua mode, panggilan berulang, jawaban hilang, batas atas biaya
 HL_DIR=<hidden-v5> python3 escrowtest.py   # jaringan uji privat dengan lapisan tersembunyi: kedua mode, relay, pengembalian dana, persetujuan
 ```
 

@@ -11,7 +11,7 @@ Drei Python-Programme, nur Standardbibliothek (Python 3.8+). Lizenz LGPLv3 (Text
 | Programm | Was es ist |
 | --- | --- |
 | `bcnpay.py` | MCP-Server für den Agenten und Kommandozeile für den Eigentümer |
-| `bcn402.py` | Verkauft HTTP-Ressourcen gegen BCN nach x402 ([SCHEME_BCN.md](SCHEME_BCN.md)); braucht keine Wallet |
+| `bcn402.py` | Verkauft HTTP-Ressourcen gegen BCN nach x402 ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); braucht keine Wallet |
 | `bcnnotary.py` | Versieht Hashes in der Blockchain mit Zeitstempeln; seine Belege kann jeder auf jedem Knoten prüfen |
 
 ## Was der Agent bekommt
@@ -53,6 +53,7 @@ Es gibt kein Werkzeug zum Bestätigen, Ablehnen oder Ändern von Limits. Das tut
 | `fetch_allow_hosts` | `[]` | Hosts (`host` oder `host:port`), die der Agent mit `bcn_fetch` und den Notar-Werkzeugen erreichen darf. Leer: jeder öffentliche Host |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port`, den `bcn_fetch` über http oder an einer privaten Adresse erreichen darf (nur für Tests) |
 | `x402_min_offer_minutes` | `30` | Ein x402-Angebot, das früher abläuft, wird nicht bezahlt, auch nicht nach Bestätigung |
+| `x402_trusted_hosts` | `[]` | Hosts (`host` oder `host:port`), die für die Adressen in `allowlist` verkaufen dürfen. Auf jedem anderen Host wartet der erste x402-Kauf auf Sie, außer die Zahlung ist an die Anfrage gebunden. Dem Host von `notary_url` wird immer vertraut |
 | `node_url` | öffentlicher Knoten | Knoten, auf dem Notarbelege geprüft werden |
 | `notary_url` | — | Standard-Notar für `bcn_notarize` |
 
@@ -242,10 +243,10 @@ Die Miner-Gebühr wird per binärer Suche über die Gebühr pro Byte von walletd
 
 ```bash
 python3 -I test_bcnpay.py     # 47 Offline-Tests: Regeln, Bestätigungen, Limits, Post, MCP, zwei Prozesse gleichzeitig
-python3 -I test_bcn402.py     # 50 Offline-Tests: x402-Server über HTTP, bcn_fetch, gefälschte Angebote, SSRF
+python3 -I test_bcn402.py     # 99 Offline-Tests: x402-Server über HTTP, bcn_fetch, gefälschte Angebote, SSRF
 python3 -I test_notary.py     # 14 Offline-Tests: Merkle-Pfade, gefälschte Belege, verlorene Anker, Gebührenbudget, Audit-Kette
 python3 -I testnet_test.py    # privates Testnetz in docker: echtes walletd und Knoten, MCP über stdio, CLI, x402, Notar, Post
-python3 -I test_escrow.py     # 21 Offline-Tests: Treuhand-Regeln, beide Modi, wiederholte Aufrufe, verlorene Antworten, Gebührenobergrenze
+python3 -I test_escrow.py     # 25 Offline-Tests: Treuhand-Regeln, beide Modi, wiederholte Aufrufe, verlorene Antworten, Gebührenobergrenze
 HL_DIR=<hidden-v5> python3 escrowtest.py   # privates Testnetz mit der verborgenen Schicht: beide Modi, Relay, Rückerstattung, Bestätigung
 ```
 

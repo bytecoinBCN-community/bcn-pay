@@ -1,6 +1,6 @@
 # Scheme: `exact` on Bytecoin (BCN), upfront flow
 
-Status: draft, 28.11.2026, updated 24.12.2026. A draft for the common x402 method `transaction-proof`: [SCHEME_BCN_TRANSACTION_PROOF.md](SCHEME_BCN_TRANSACTION_PROOF.md). Implemented by `bcn402.py` (resource server) and `bcn_fetch` in `bcnpay.py` (client). Tested on the BCN test network only.
+Status: draft, 28.11.2026, updated 24.12.2026. `bcn402.py` can also offer the common x402 method `transaction-proof`, see [SCHEME_BCN_TRANSACTION_PROOF.md](SCHEME_BCN_TRANSACTION_PROOF.md). Implemented by `bcn402.py` (resource server) and `bcn_fetch` in `bcnpay.py` (client). Tested on the BCN test network only.
 
 ## Summary
 
@@ -70,7 +70,7 @@ The server MUST:
 
 1. Recompute `nonce` from `accepted` and `resource.url`. Check the deadline against the server's **own** offer lifetime plus a grace period for a transaction still waiting for its block. `maxTimeoutSeconds` in the payload is not covered by the nonce, so the server must never trust it. A stored credit can still be used after the deadline.
 2. Call `check_sendproof` on every configured node and require `quorum` identical answers: the same `transaction_hash` as `payload.transaction`, `address == payTo`, `message == nonce`, and `amount ≥ accepted.amount`.
-   Also read the transaction with `get_raw_transaction` and refuse it unless `unlock_block_or_timestamp` is 0: a sendproof is valid for time-locked coins too, and does not mention the lock.
+   Also read the transaction with `get_raw_transaction` and refuse it unless its **Payment ID equals `nonce`**: the message in a sendproof is written by the payer when the proof is made, for any transaction of theirs, so the message alone does not tie the transaction to this offer. Refuse it unless `unlock_block_or_timestamp` is 0: a sendproof is valid for time-locked coins too, and does not mention the lock. Refuse a transaction whose `raw_transaction.version` is below 4: in old transactions the payer can repeat an output key, and the seller can spend only one of the copies.
 3. Require `-depth ≥ minConfirmations`. A node answers error -202 while the transaction is still in the pool. That is `settlement_pending`, not a failure.
 4. Settle by atomically recording the transaction with `units = min(maxUnits, floor(amount / accepted.amount))`, consuming one unit, and refusing the same transaction under any other nonce.
 5. Serve the resource and return `PAYMENT-RESPONSE: base64(SettlementResponse)`.
@@ -104,7 +104,7 @@ The server supports the x402 extension `payment-identifier`. The client names ea
 ## Security
 
 - **Replay:** a transaction is recorded once with the nonce it was paid for. Its units are consumed in one SQLite transaction, so parallel requests cannot use one unit twice.
-- **Binding:** the nonce is both the Payment ID on the chain and the message sealed in the sendproof. An old payment to the same address, made for something else, does not match.
+- **Binding:** the nonce is both the Payment ID on the chain and the message sealed in the sendproof. The server checks both: the message alone would not do, because the payer can make a proof with any message for an old transaction. An old payment to the same address, made for something else, does not match.
 - **Price tampering:** the nonce is an HMAC over price, address, limits and resource, so the client cannot change them.
 - **Bearer credit:** whoever holds the `PAYMENT-SIGNATURE` value can use the remaining units. Send it only over HTTPS.
 - **Reorganisations:** with 1 confirmation a reorganisation can remove a payment after the resource was served. A server should raise `minConfirmations` for valuable resources.

@@ -11,7 +11,7 @@ Trois programmes Python, bibliothèque standard uniquement (Python 3.8+). Licenc
 | Programme | Ce que c'est |
 | --- | --- |
 | `bcnpay.py` | Serveur MCP pour l'agent, et ligne de commande du propriétaire |
-| `bcn402.py` | Vend des ressources HTTP contre des BCN selon x402 ([SCHEME_BCN.md](SCHEME_BCN.md)) ; aucun portefeuille nécessaire |
+| `bcn402.py` | Vend des ressources HTTP contre des BCN selon x402 ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)) ; aucun portefeuille nécessaire |
 | `bcnnotary.py` | Horodate des empreintes dans la chaîne ; n'importe qui peut vérifier ses reçus sur n'importe quel nœud |
 
 ## Ce que reçoit l'agent
@@ -53,6 +53,7 @@ Aucun outil ne permet d'approuver, de rejeter ou de modifier les limites. Seule 
 | `fetch_allow_hosts` | `[]` | Hôtes (`host` ou `host:port`) que l'agent peut contacter avec `bcn_fetch` et les outils du notaire. Vide : tout hôte public |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` que `bcn_fetch` peut joindre en http ou sur une adresse privée (tests seulement) |
 | `x402_min_offer_minutes` | `30` | Une offre x402 qui expire plus tôt n'est pas payée, même après approbation |
+| `x402_trusted_hosts` | `[]` | Hôtes (`host` ou `host:port`) autorisés à vendre pour les adresses de `allowlist`. Sur tout autre hôte, le premier achat x402 attend votre accord, sauf si le paiement est lié à la requête. L'hôte de `notary_url` est toujours de confiance |
 | `node_url` | nœud public | Nœud sur lequel les reçus du notaire sont vérifiés |
 | `notary_url` | — | Notaire par défaut pour `bcn_notarize` |
 
@@ -242,10 +243,10 @@ Les frais du mineur sont approchés par une recherche dichotomique sur les frais
 
 ```bash
 python3 -I test_bcnpay.py     # 47 tests hors ligne : règles, approbations, limites, courrier, MCP, deux processus à la fois
-python3 -I test_bcn402.py     # 50 tests hors ligne : serveur x402 en HTTP, bcn_fetch, offres falsifiées, SSRF
+python3 -I test_bcn402.py     # 99 tests hors ligne : serveur x402 en HTTP, bcn_fetch, offres falsifiées, SSRF
 python3 -I test_notary.py     # 14 tests hors ligne : chemins de Merkle, reçus falsifiés, ancrages perdus, budget de frais, chaîne d'audit
 python3 -I testnet_test.py    # réseau de test privé dans docker : vrais walletd et nœud, MCP via stdio, CLI, x402, notaire, courrier
-python3 -I test_escrow.py     # 21 tests hors ligne : règles du séquestre, les deux modes, appels répétés, réponses perdues, plafond de frais
+python3 -I test_escrow.py     # 25 tests hors ligne : règles du séquestre, les deux modes, appels répétés, réponses perdues, plafond de frais
 HL_DIR=<hidden-v5> python3 escrowtest.py   # réseau de test privé avec la couche cachée : les deux modes, relais, remboursement, approbation
 ```
 

@@ -22,7 +22,7 @@ Copyright (C) 2026 Bytecoin Community. License: LGPL-3.0 (see LICENSE and COPYIN
 """
 import base64, hashlib, hmac, json, math, os, re, secrets, subprocess, sys, time, urllib.request
 
-from bcnpay import DAY, HEX64_RE, ID_RE, PayError, bcn, new_id, sha256hex, to_atomic
+from bcnpay import DAY, HEX64_RE, ID_RE, PayError, bcn, new_id, sha256hex, to_atomic, to_atomic_or_zero
 
 HL_ADDRESS_RE = re.compile(r"^hl1[0-9a-f]{136}$")
 BLOCK_S = 120              # BCN target block time; at a low hash rate a block may take longer, so T is a block, not a time
@@ -44,10 +44,12 @@ DEFAULTS = {
     "escrow_max_hours": 72,
     "escrow_max_carrier_fee_bcn": "60",   # refuse when the layer asks more BCN than this for one record
     "escrow_auto_refund": True,     # escrow-watch takes back locks nobody claimed in time
+    "escrow_min_claim_bcn": "0",    # locks that pay less are not claimed: a claim's carrier costs BCN, and anyone can
+                                    # make small locks for this agent. Set it above the carrier fee; "0" = no floor
     "escrow_timeout_s": 900,
 }
 POLICY_KEYS = ("escrow_enabled", "escrow_allowlist", "escrow_min_hours", "escrow_max_hours",
-               "escrow_max_carrier_fee_bcn", "escrow_auto_refund", "escrow_relay")
+               "escrow_max_carrier_fee_bcn", "escrow_auto_refund", "escrow_relay", "escrow_min_claim_bcn")
 
 
 # ---------------------------------------------------------------- key mode: the result encrypted under x
@@ -182,6 +184,11 @@ class Escrow:
         self.journal = getattr(self.hl, "journal", lambda: [])
         self.get = get or (lambda path: http_get_json(self.cfg["escrow_node"], path))
         self.max_carrier = to_atomic(self.cfg["escrow_max_carrier_fee_bcn"], "escrow_max_carrier_fee_bcn")
+        self.min_claim = to_atomic_or_zero(self.cfg["escrow_min_claim_bcn"])
+        wf = self.cfg["escrow_wallet"]
+        if os.name == "posix" and wf and os.path.exists(wf) and os.stat(wf).st_mode & 0o077:
+            print(f"bcn-pay: warning: {wf} holds the hidden-layer keys and is readable by other users; chmod 600 it",
+                  file=sys.stderr)
         for a in self.cfg["escrow_allowlist"]:
             if not HL_ADDRESS_RE.match(a):
                 raise PayError(f"escrow_allowlist: not a hidden-layer address: {a[:20]}...")
@@ -234,6 +241,20 @@ class Escrow:
 
     def node_locks(self):
         return {x["id"]: x for x in self.get("/locks").get("locks", [])}
+
+    def my_locks(self):
+        """The wallet's own list of locks, checked for the fields used here: an answer in another shape is a
+        refusal with a reason, not a crash."""
+        got = self.hl("locks") or []
+        if not isinstance(got, list) or not all(isinstance(m, dict) and isinstance(m.get("lock"), str)
+                                                and isinstance(m.get("role"), str) for m in got):
+            raise PayError("the hidden-layer wallet gave an unexpected list of locks")
+        try:
+            for m in got:
+                m["amount"], m["T"] = int(m["amount"]), int(m["T"])
+        except (KeyError, TypeError, ValueError):
+            raise PayError("the hidden-layer wallet gave an unexpected list of locks")
+        return got
 
     def own_address(self):
         if self._own is None:
@@ -308,6 +329,9 @@ class Escrow:
         blocks = int(math.ceil(h * 3600 / BLOCK_S))
         p, top = self.params()
         fee = self._check_layer(p, top, blocks)
+        if mode == "key" and any(x.get("hx") == hx and x.get("state") == "claimed" for x in self.node_locks().values()):
+            raise PayError("a lock with this hash was already claimed, so its key is public: nothing to pay for. "
+                           "Ask the seller for a new offer")
         terms = (terms or "")[:2000]
         reason = (reason or "")[: self.cfg["max_memo_chars"]]
         request_key = (request_key or "").strip()[:100]
@@ -478,10 +502,13 @@ class Escrow:
         lock_id = (lock_id or "").strip().lower()
         if not HEX64_RE.match(lock_id):
             raise PayError("lock_id must be 64 hex characters")
-        mine = {x["lock"]: x for x in (self.hl("locks") or [])}
+        mine = {x["lock"]: x for x in self.my_locks()}
         mi = mine.get(lock_id)
         if not mi or "receiver" not in mi.get("role", ""):
             raise PayError("no lock for this agent with that id (not yet seen by the layer, or not for us)")
+        if int(mi["amount"]) < self.min_claim:
+            raise PayError(f"this lock pays {bcn(int(mi['amount']))} BCN, below the owner's floor of "
+                           f"{bcn(self.min_claim)} BCN for a claim: not claimed")
         st = self.node_locks().get(lock_id) or {}
         hx = st.get("hx") or ""
         x = (secret or "").strip().lower()
@@ -566,6 +593,9 @@ class Escrow:
         self.store.audit(f"escrow_{act}", id=e["id"], lock=e["lock_id"], carrier=r.get("carrier"), by=who,
                          relay_fee=r.get("relay_fee"))
         out = dict(self.view(self.row(e["id"])), carrier=r.get("carrier"))
+        if fee and fee >= int(e["amount"] or 0):
+            out["warning"] = (f"the carrier of this {act} cost about {bcn(fee)} BCN, not less than the "
+                              f"{bcn(int(e['amount'] or 0))} BCN of the lock")
         out["next_step"] = ("sent; the layer applies it in a few blocks. bcn_escrow_status shows when it is done. "
                             "The owner's escrow-watch sends it again if a reorganisation drops it.")
         return out
@@ -581,10 +611,11 @@ class Escrow:
         rows = self.store.q("SELECT * FROM escrows ORDER BY created DESC LIMIT 20")
         known = {r["lock_id"] for r in self.store.q("SELECT lock_id FROM escrows WHERE lock_id IS NOT NULL")}
         incoming = []
-        for m in self.hl("locks") or []:
+        for m in self.my_locks():
             if "receiver" in m.get("role", "") and m["lock"] not in known and m.get("state") == "open":
                 incoming.append({"lock_id": m["lock"], "amount_bcn": bcn(int(m["amount"])), "T": m["T"],
-                                 "blocks_left": m["left"], "needs_secret": m["needs_secret"],
+                                 "blocks_left": m.get("left"), "needs_secret": m.get("needs_secret"),
+                                 "below_claim_floor": int(m["amount"]) < self.min_claim,
                                  "can_claim_now": isinstance(m.get("advice"), list) and m["advice"][0] == "claim",
                                  "advice": m.get("advice", [None, ""])[1] if isinstance(m.get("advice"), list) else ""})
         locks = self.node_locks() if incoming else {}
@@ -632,10 +663,16 @@ class Escrow:
             st = locks.get(e["lock_id"])
             if not st or st["state"] == "open":
                 continue
-            new = st["state"]           # claimed | refunded
+            new = st["state"]
+            if new not in ("claimed", "refunded"):
+                continue                # the node's words never become a status of ours, least of all 'pending'
+            x = st.get("x") if new == "claimed" else None
+            if x is not None and not (isinstance(x, str) and HEX64_RE.match(x) and (
+                    not e["hx"] or hashlib.sha256(bytes.fromhex(x)).hexdigest() == e["hx"])):
+                x = None                # not the key of this lock: do not keep it
             with self.store.tx():
                 self.store.q("UPDATE escrows SET status = ?, ended_at = ?, revealed = ? WHERE id = ?",
-                             (new, self.pay.now(), st.get("x"), e["id"]))
+                             (new, self.pay.now(), x.lower() if x else None, e["id"]))
             self.store.audit("escrow_" + new, id=e["id"], lock=e["lock_id"], height=st.get("end_height"))
             changed.append({"id": e["id"], "status": new})
         return changed
@@ -723,8 +760,8 @@ class Escrow:
             # each step on its own: a node that is down for a moment must not stop the others (or the loop)
             try:
                 return fn()
-            except (PayError, OSError, ValueError, KeyError) as e:
-                out["errors"].append({"step": name, "error": str(e)})
+            except (PayError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                out["errors"].append({"step": name, "error": str(e) or e.__class__.__name__})
                 return None
         out["resend"] = step("resend", lambda: self.hl("resend"))
         step("settle", lambda: self._settle_unknown(out["settled"]))
@@ -743,7 +780,7 @@ class Escrow:
         if not unsure:
             return
         known = {r["lock_id"] for r in self.store.q("SELECT lock_id FROM escrows WHERE lock_id IS NOT NULL")}
-        mine = [m for m in (self.hl("locks") or []) if "sender" in m.get("role", "") and m["lock"] not in known]
+        mine = [m for m in self.my_locks() if "sender" in m.get("role", "") and m["lock"] not in known]
         waiting = [it for it in self.journal() if it.get("kind") == "lock" and it.get("lock") not in known]
         for e in unsure:
             est = int(e["t_block"] or 0)

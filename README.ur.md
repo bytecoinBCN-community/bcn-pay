@@ -11,7 +11,7 @@
 | پروگرام | یہ کیا ہے |
 | --- | --- |
 | `bcnpay.py` | ایجنٹ کے لیے MCP سرور، اور مالک کے لیے کمانڈ لائن |
-| `bcn402.py` | x402 کے تحت HTTP وسائل BCN کے عوض بیچتا ہے ([SCHEME_BCN.md](SCHEME_BCN.md))؛ والٹ کی ضرورت نہیں |
+| `bcn402.py` | x402 کے تحت HTTP وسائل BCN کے عوض بیچتا ہے ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md))؛ والٹ کی ضرورت نہیں |
 | `bcnnotary.py` | چین پر ہیش کی ٹائم اسٹیمپ لگاتا ہے؛ اس کی رسیدیں کوئی بھی کسی بھی نوڈ پر جانچ سکتا ہے |
 
 ## ایجنٹ کو کیا ملتا ہے
@@ -53,6 +53,7 @@
 | `fetch_allow_hosts` | `[]` | ہوسٹ (`host` یا `host:port`) جن سے ایجنٹ `bcn_fetch` اور نوٹری ٹولز کے ذریعے رابطہ کر سکتا ہے۔ خالی: کوئی بھی عوامی ہوسٹ |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` جس تک `bcn_fetch` http پر یا نجی پتے پر پہنچ سکتا ہے (صرف جانچ کے لیے) |
 | `x402_min_offer_minutes` | `30` | اس سے جلد ختم ہونے والی x402 پیشکش ادا نہیں ہوتی، منظوری کے بعد بھی نہیں |
+| `x402_trusted_hosts` | `[]` | وہ ہوسٹ (`host` یا `host:port`) جن پر `allowlist` کے پتوں کی جانب سے فروخت کا بھروسا ہے۔ کسی اور ہوسٹ پر پہلی x402 خریداری آپ کی منظوری کا انتظار کرتی ہے، سوائے اس کے کہ ادائیگی درخواست سے بندھی ہو۔ `notary_url` کا ہوسٹ ہمیشہ قابلِ بھروسا ہے |
 | `node_url` | عوامی نوڈ | وہ نوڈ جس پر نوٹری رسیدیں جانچی جاتی ہیں |
 | `notary_url` | — | `bcn_notarize` کے لیے طے شدہ نوٹری |
 
@@ -242,10 +243,10 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 offline tests: rules, approvals, limits, mail, MCP, two processes at once
-python3 -I test_bcn402.py     # 50 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
+python3 -I test_bcn402.py     # 99 offline tests: x402 server over HTTP, bcn_fetch, forged offers, SSRF
 python3 -I test_notary.py     # 14 offline tests: Merkle paths, forged receipts, lost anchors, fee budget, audit chain
 python3 -I testnet_test.py    # private testnet in docker: real walletd and node, MCP over stdio, CLI, x402, notary, mail
-python3 -I test_escrow.py     # 21 offline tests: escrow rules, both modes, repeated calls, lost answers, fee cap
+python3 -I test_escrow.py     # 25 offline tests: escrow rules, both modes, repeated calls, lost answers, fee cap
 HL_DIR=<hidden-v5> python3 escrowtest.py   # private testnet with the hidden layer: both modes, relay, refund, approval
 ```
 

@@ -11,7 +11,7 @@ Python プログラム 3 本で、標準ライブラリのみを使います（P
 | プログラム | 内容 |
 | --- | --- |
 | `bcnpay.py` | エージェント用の MCP サーバーと、所有者用のコマンドライン |
-| `bcn402.py` | x402 で HTTP リソースを BCN で販売（[SCHEME_BCN.md](SCHEME_BCN.md)）。ウォレット不要 |
+| `bcn402.py` | x402 で HTTP リソースを BCN で販売（[SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)）。ウォレット不要 |
 | `bcnnotary.py` | チェーン上でハッシュにタイムスタンプを付与。領収書は誰でもどのノードでも検証可能 |
 
 ## エージェントが使えるツール
@@ -53,6 +53,7 @@ Python プログラム 3 本で、標準ライブラリのみを使います（P
 | `fetch_allow_hosts` | `[]` | エージェントが `bcn_fetch` と公証ツールで接続できるホスト（`host` または `host:port`）。空なら任意の公開ホスト |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `bcn_fetch` が http やプライベートアドレスで接続できる `host:port`（テスト専用） |
 | `x402_min_offer_minutes` | `30` | これより早く失効する x402 オファーは、承認後でも支払わない |
+| `x402_trusted_hosts` | `[]` | `allowlist` のアドレスの代わりに販売することを信頼するホスト（`host` または `host:port`）。それ以外のホストでは、支払いがリクエストに結び付けられていない限り、最初の x402 購入は所有者の承認を待つ。`notary_url` のホストは常に信頼される |
 | `node_url` | 公開ノード | 公証領収書を検証するノード |
 | `notary_url` | — | `bcn_notarize` の既定の公証人 |
 
@@ -242,10 +243,10 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # オフラインテスト 47 件：ルール、承認、上限、メール、MCP、2 プロセス同時
-python3 -I test_bcn402.py     # オフラインテスト 50 件：HTTP 上の x402 サーバー、bcn_fetch、偽造オファー、SSRF
+python3 -I test_bcn402.py     # オフラインテスト 99 件：HTTP 上の x402 サーバー、bcn_fetch、偽造オファー、SSRF
 python3 -I test_notary.py     # オフラインテスト 14 件：マークルパス、偽造領収書、失われたアンカー、手数料予算、監査チェーン
 python3 -I testnet_test.py    # docker 内のプライベートテストネット：実際の walletd とノード、stdio 上の MCP、CLI、x402、公証人、メール
-python3 -I test_escrow.py     # オフラインテスト 21 件：エスクローのルール、両モード、繰り返し呼び出し、失われた応答、手数料の上限
+python3 -I test_escrow.py     # オフラインテスト 25 件：エスクローのルール、両モード、繰り返し呼び出し、失われた応答、手数料の上限
 HL_DIR=<hidden-v5> python3 escrowtest.py   # 隠し層付きのプライベートテストネット：両モード、リレー、返金、承認
 ```
 

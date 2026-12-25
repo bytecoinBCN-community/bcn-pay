@@ -11,7 +11,7 @@ Tres programas en Python, solo con la biblioteca estándar (Python 3.8+). Licenc
 | Programa | Qué es |
 | --- | --- |
 | `bcnpay.py` | Servidor MCP para el agente y línea de comandos del propietario |
-| `bcn402.py` | Vende recursos HTTP por BCN según x402 ([SCHEME_BCN.md](SCHEME_BCN.md)); no necesita billetera |
+| `bcn402.py` | Vende recursos HTTP por BCN según x402 ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); no necesita billetera |
 | `bcnnotary.py` | Sella hashes en el tiempo en la cadena; cualquiera puede verificar sus recibos en cualquier nodo |
 
 ## Qué recibe el agente
@@ -53,6 +53,7 @@ No hay herramienta para aprobar, rechazar o cambiar los límites. Eso lo hace so
 | `fetch_allow_hosts` | `[]` | Hosts (`host` o `host:port`) a los que el agente puede llegar con `bcn_fetch` y las herramientas del notario. Vacío: cualquier host público |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` al que `bcn_fetch` puede llegar por http o en una dirección privada (solo pruebas) |
 | `x402_min_offer_minutes` | `30` | Una oferta x402 que caduca antes no se paga, ni siquiera tras la aprobación |
+| `x402_trusted_hosts` | `[]` | Hosts (`host` o `host:port`) de confianza para vender en nombre de las direcciones de `allowlist`. En cualquier otro host, la primera compra x402 espera su aprobación, salvo que el pago esté vinculado a la solicitud. El host de `notary_url` siempre es de confianza |
 | `node_url` | nodo público | Nodo en el que se verifican los recibos notariales |
 | `notary_url` | — | Notario por defecto para `bcn_notarize` |
 
@@ -242,10 +243,10 @@ La comisión del minero se aproxima con una búsqueda binaria sobre la comisión
 
 ```bash
 python3 -I test_bcnpay.py     # 47 pruebas sin conexión: reglas, aprobaciones, límites, correo, MCP, dos procesos a la vez
-python3 -I test_bcn402.py     # 50 pruebas sin conexión: servidor x402 por HTTP, bcn_fetch, ofertas falsificadas, SSRF
+python3 -I test_bcn402.py     # 99 pruebas sin conexión: servidor x402 por HTTP, bcn_fetch, ofertas falsificadas, SSRF
 python3 -I test_notary.py     # 14 pruebas sin conexión: rutas de Merkle, recibos falsificados, anclajes perdidos, presupuesto de comisiones, cadena de auditoría
 python3 -I testnet_test.py    # red de pruebas privada en docker: walletd y nodo reales, MCP por stdio, CLI, x402, notario, correo
-python3 -I test_escrow.py     # 21 pruebas sin conexión: reglas del escrow, ambos modos, llamadas repetidas, respuestas perdidas, tope de comisión
+python3 -I test_escrow.py     # 25 pruebas sin conexión: reglas del escrow, ambos modos, llamadas repetidas, respuestas perdidas, tope de comisión
 HL_DIR=<hidden-v5> python3 escrowtest.py   # red de pruebas privada con la capa oculta: ambos modos, relé, reembolso, aprobación
 ```
 

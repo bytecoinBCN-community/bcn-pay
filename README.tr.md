@@ -11,7 +11,7 @@ Bu, Bytecoin kurucuları veya bcndev ile bağı olmayan bağımsız bir topluluk
 | Program | Nedir |
 | --- | --- |
 | `bcnpay.py` | Ajan için MCP sunucusu ve sahibin komut satırı |
-| `bcn402.py` | HTTP kaynaklarını x402'ye göre BCN karşılığında satar ([SCHEME_BCN.md](SCHEME_BCN.md)); cüzdan gerekmez |
+| `bcn402.py` | HTTP kaynaklarını x402'ye göre BCN karşılığında satar ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); cüzdan gerekmez |
 | `bcnnotary.py` | Zincirde hash'lere zaman damgası vurur; makbuzlarını herkes herhangi bir düğümde doğrulayabilir |
 
 ## Ajanın aldıkları
@@ -53,6 +53,7 @@ Onaylama, reddetme veya limit değiştirme aracı yoktur. Bunu yalnızca bir ins
 | `fetch_allow_hosts` | `[]` | Ajanın `bcn_fetch` ve noter araçlarıyla bağlanabileceği sunucular (`host` veya `host:port`). Boş: herhangi bir herkese açık sunucu |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `bcn_fetch`'in http üzerinden ya da özel adreste erişebileceği `host:port` (yalnızca test için) |
 | `x402_min_offer_minutes` | `30` | Daha erken sona eren bir x402 teklifi onaydan sonra bile ödenmez |
+| `x402_trusted_hosts` | `[]` | `allowlist` içindeki adresler adına satış yapmasına güvenilen hostlar (`host` veya `host:port`). Başka bir hostta ilk x402 alımı sizi bekler; ödeme isteğe bağlıysa beklemez. `notary_url` hostuna her zaman güvenilir |
 | `node_url` | herkese açık düğüm | Noter makbuzlarının doğrulandığı düğüm |
 | `notary_url` | — | `bcn_notarize` için varsayılan noter |
 
@@ -242,10 +243,10 @@ Madenci ücreti walletd'nin bayt başına ücreti üzerinde ikili arama ile yakl
 
 ```bash
 python3 -I test_bcnpay.py     # 47 çevrimdışı test: kurallar, onaylar, limitler, posta, MCP, aynı anda iki süreç
-python3 -I test_bcn402.py     # 50 çevrimdışı test: HTTP üzerinden x402 sunucusu, bcn_fetch, sahte teklifler, SSRF
+python3 -I test_bcn402.py     # 99 çevrimdışı test: HTTP üzerinden x402 sunucusu, bcn_fetch, sahte teklifler, SSRF
 python3 -I test_notary.py     # 14 çevrimdışı test: Merkle yolları, sahte makbuzlar, kayıp çapalar, ücret bütçesi, denetim zinciri
 python3 -I testnet_test.py    # docker içinde özel test ağı: gerçek walletd ve düğüm, stdio üzerinden MCP, CLI, x402, noter, posta
-python3 -I test_escrow.py     # 21 çevrimdışı test: emanet kuralları, iki mod, tekrarlanan çağrılar, kayıp yanıtlar, ücret tavanı
+python3 -I test_escrow.py     # 25 çevrimdışı test: emanet kuralları, iki mod, tekrarlanan çağrılar, kayıp yanıtlar, ücret tavanı
 HL_DIR=<hidden-v5> python3 escrowtest.py   # gizli katmanlı özel test ağı: iki mod, aktarıcı (relay), iade, onay
 ```
 

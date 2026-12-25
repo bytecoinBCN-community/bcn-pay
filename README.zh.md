@@ -11,7 +11,7 @@
 | 程序 | 说明 |
 | --- | --- |
 | `bcnpay.py` | 供智能体使用的 MCP 服务器，以及所有者的命令行 |
-| `bcn402.py` | 按 x402 以 BCN 出售 HTTP 资源（[SCHEME_BCN.md](SCHEME_BCN.md)）；无需钱包 |
+| `bcn402.py` | 按 x402 以 BCN 出售 HTTP 资源（[SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)）；无需钱包 |
 | `bcnnotary.py` | 在链上为哈希加时间戳；任何人都可在任意节点上验证其收据 |
 
 ## 智能体获得什么
@@ -53,6 +53,7 @@
 | `fetch_allow_hosts` | `[]` | 智能体可通过 `bcn_fetch` 和公证工具访问的主机（`host` 或 `host:port`）。为空：任何公共主机 |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `bcn_fetch` 可通过 http 或在私有地址上访问的 `host:port`（仅用于测试） |
 | `x402_min_offer_minutes` | `30` | 早于此时间过期的 x402 报价不予支付，批准后也不支付 |
+| `x402_trusted_hosts` | `[]` | 受信任、可代表 `allowlist` 中的地址出售的主机（`host` 或 `host:port`）。在其他主机上，首次 x402 购买需等待您批准，除非付款已绑定到该请求。`notary_url` 的主机始终受信任 |
 | `node_url` | 公共节点 | 验证公证收据所用的节点 |
 | `notary_url` | — | `bcn_notarize` 的默认公证人 |
 
@@ -242,10 +243,10 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 个离线测试：规则、批准、限额、邮件、MCP、两个进程同时运行
-python3 -I test_bcn402.py     # 50 个离线测试：基于 HTTP 的 x402 服务器、bcn_fetch、伪造报价、SSRF
+python3 -I test_bcn402.py     # 99 个离线测试：基于 HTTP 的 x402 服务器、bcn_fetch、伪造报价、SSRF
 python3 -I test_notary.py     # 14 个离线测试：Merkle 路径、伪造收据、丢失的锚定、费用预算、审计链
 python3 -I testnet_test.py    # docker 中的私有测试网：真实的 walletd 和节点、基于 stdio 的 MCP、CLI、x402、公证人、邮件
-python3 -I test_escrow.py     # 21 个离线测试：托管规则、两种模式、重复调用、丢失的应答、手续费上限
+python3 -I test_escrow.py     # 25 个离线测试：托管规则、两种模式、重复调用、丢失的应答、手续费上限
 HL_DIR=<hidden-v5> python3 escrowtest.py   # 带隐藏层的私有测试网：两种模式、中继、退款、批准
 ```
 

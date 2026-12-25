@@ -11,7 +11,7 @@ Ba chương trình Python, chỉ dùng thư viện chuẩn (Python 3.8 trở lê
 | Chương trình | Là gì |
 | --- | --- |
 | `bcnpay.py` | Máy chủ MCP cho tác tử, và dòng lệnh cho chủ sở hữu |
-| `bcn402.py` | Bán tài nguyên HTTP lấy BCN theo x402 ([SCHEME_BCN.md](SCHEME_BCN.md)); không cần ví |
+| `bcn402.py` | Bán tài nguyên HTTP lấy BCN theo x402 ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); không cần ví |
 | `bcnnotary.py` | Đóng dấu thời gian cho hash trên chuỗi; ai cũng có thể kiểm tra biên nhận trên bất kỳ nút nào |
 
 ## Tác tử nhận được gì
@@ -53,6 +53,7 @@ Không có công cụ để phê duyệt, từ chối hay thay đổi hạn mứ
 | `fetch_allow_hosts` | `[]` | Các host (`host` hoặc `host:port`) mà tác tử được liên hệ qua `bcn_fetch` và công cụ công chứng. Để trống: mọi host công khai |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` mà `bcn_fetch` được truy cập qua http hoặc trên địa chỉ riêng (chỉ để thử nghiệm) |
 | `x402_min_offer_minutes` | `30` | Lời chào x402 hết hạn sớm hơn sẽ không được trả, kể cả sau khi phê duyệt |
+| `x402_trusted_hosts` | `[]` | Các host (`host` hoặc `host:port`) được tin cậy để bán thay cho các địa chỉ trong `allowlist`. Ở host khác, lần mua x402 đầu tiên phải chờ bạn duyệt, trừ khi khoản trả gắn với yêu cầu. Host của `notary_url` luôn được tin cậy |
 | `node_url` | nút công khai | Nút dùng để kiểm tra biên nhận công chứng |
 | `notary_url` | — | Công chứng viên mặc định cho `bcn_notarize` |
 
@@ -242,10 +243,10 @@ Phí thợ đào được tìm bằng tìm kiếm nhị phân trên phí mỗi b
 
 ```bash
 python3 -I test_bcnpay.py     # 47 bài kiểm thử ngoại tuyến: quy tắc, phê duyệt, hạn mức, thư, MCP, hai tiến trình cùng lúc
-python3 -I test_bcn402.py     # 50 bài kiểm thử ngoại tuyến: máy chủ x402 qua HTTP, bcn_fetch, lời chào giả mạo, SSRF
+python3 -I test_bcn402.py     # 99 bài kiểm thử ngoại tuyến: máy chủ x402 qua HTTP, bcn_fetch, lời chào giả mạo, SSRF
 python3 -I test_notary.py     # 14 bài kiểm thử ngoại tuyến: đường Merkle, biên nhận giả, neo bị mất, ngân sách phí, chuỗi kiểm toán
 python3 -I testnet_test.py    # mạng thử nghiệm riêng trong docker: walletd và nút thật, MCP qua stdio, CLI, x402, công chứng, thư
-python3 -I test_escrow.py     # 21 bài kiểm thử ngoại tuyến: quy tắc ký quỹ, cả hai chế độ, gọi lặp lại, câu trả lời bị mất, trần phí
+python3 -I test_escrow.py     # 25 bài kiểm thử ngoại tuyến: quy tắc ký quỹ, cả hai chế độ, gọi lặp lại, câu trả lời bị mất, trần phí
 HL_DIR=<hidden-v5> python3 escrowtest.py   # mạng thử nghiệm riêng có lớp ẩn: cả hai chế độ, relay, hoàn tiền, phê duyệt
 ```
 

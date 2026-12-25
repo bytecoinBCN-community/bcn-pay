@@ -72,7 +72,17 @@ def node_h():
 
 
 def mine(addr, n):
-    dk(None, ["minerd", f"--wallet-address={addr}", f"--bytecoind-address=127.0.0.1:{NODE}", f"--limit={n}",
+    """The last 6 blocks one at a time. Blocks of a private chain carry times older than the wallets, so when a wallet
+    misses one it starts its list of blocks again from the next, and a payment that looks 6 blocks back
+    is refused with 'You cannot send to amethyst address before amethyst upgrade'."""
+    if n > 6:
+        mine_at_once(addr, n - 6)
+    for _ in range(min(n, 6)):
+        mine_at_once(addr, 1)
+
+
+def mine_at_once(addr, n):
+    dk(None,["minerd", f"--wallet-address={addr}", f"--bytecoind-address=127.0.0.1:{NODE}", f"--limit={n}",
               "--miner-secret=" + "11" * 32], detach=False)
     h = node_h()
     for p in (PA, PB, PC):
@@ -276,6 +286,7 @@ def main():
                        max_per_day_bcn="20", approve_above_bcn="5", max_fee_bcn="1", anonymity=3,
                        x402_allow_http=[f"127.0.0.1:{X402}", f"127.0.0.1:{NOTARY}"],
                        x402_allow_private=[f"127.0.0.1:{X402}", f"127.0.0.1:{NOTARY}"],
+                       x402_trusted_hosts=[f"127.0.0.1:{X402}"],
                        notary_url=f"http://127.0.0.1:{NOTARY}", node_url=f"http://127.0.0.1:{NODE}/json_rpc")
         x = Mcp(cfg_x)
         try:

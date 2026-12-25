@@ -11,7 +11,7 @@ AI एजेंटों के लिए Bytecoin (BCN), [Model Context Protoco
 | प्रोग्राम | यह क्या है |
 | --- | --- |
 | `bcnpay.py` | एजेंट के लिए MCP सर्वर, और मालिक के लिए कमांड लाइन |
-| `bcn402.py` | x402 के तहत HTTP संसाधन BCN में बेचता है ([SCHEME_BCN.md](SCHEME_BCN.md)); वॉलेट की ज़रूरत नहीं |
+| `bcn402.py` | x402 के तहत HTTP संसाधन BCN में बेचता है ([SCHEME_BCN.md](SCHEME_BCN.md), [transaction-proof](SCHEME_BCN_TRANSACTION_PROOF.md)); वॉलेट की ज़रूरत नहीं |
 | `bcnnotary.py` | चेन पर हैश का टाइमस्टैम्प दर्ज करता है; इसकी रसीदें कोई भी किसी भी नोड पर जाँच सकता है |
 
 ## एजेंट को क्या मिलता है
@@ -53,6 +53,7 @@ AI एजेंटों के लिए Bytecoin (BCN), [Model Context Protoco
 | `fetch_allow_hosts` | `[]` | होस्ट (`host` या `host:port`) जिनसे एजेंट `bcn_fetch` और नोटरी टूल से संपर्क कर सकता है। खाली: कोई भी सार्वजनिक होस्ट |
 | `x402_allow_http`, `x402_allow_private` | `[]` | `host:port` जिस तक `bcn_fetch` http पर या निजी पते पर पहुँच सकता है (केवल परीक्षण) |
 | `x402_min_offer_minutes` | `30` | इससे जल्दी समाप्त होने वाला x402 ऑफ़र भुगतान नहीं होता, स्वीकृति के बाद भी नहीं |
+| `x402_trusted_hosts` | `[]` | वे होस्ट (`host` या `host:port`) जिन पर `allowlist` के पतों की ओर से बेचने का भरोसा है। किसी अन्य होस्ट पर पहली x402 खरीद आपकी स्वीकृति की प्रतीक्षा करती है, जब तक भुगतान अनुरोध से बँधा न हो। `notary_url` का होस्ट हमेशा भरोसेमंद है |
 | `node_url` | सार्वजनिक नोड | वह नोड जिस पर नोटरी रसीदें जाँची जाती हैं |
 | `notary_url` | — | `bcn_notarize` के लिए डिफ़ॉल्ट नोटरी |
 
@@ -242,10 +243,10 @@ python3 -I bcnnotary.py verify receipt.json https://node.bytecoin.community:443/
 
 ```bash
 python3 -I test_bcnpay.py     # 47 ऑफ़लाइन परीक्षण: नियम, स्वीकृतियाँ, सीमाएँ, मेल, MCP, एक साथ दो प्रक्रियाएँ
-python3 -I test_bcn402.py     # 50 ऑफ़लाइन परीक्षण: HTTP पर x402 सर्वर, bcn_fetch, जाली ऑफ़र, SSRF
+python3 -I test_bcn402.py     # 99 ऑफ़लाइन परीक्षण: HTTP पर x402 सर्वर, bcn_fetch, जाली ऑफ़र, SSRF
 python3 -I test_notary.py     # 14 ऑफ़लाइन परीक्षण: मर्कल पथ, जाली रसीदें, खोए एंकर, शुल्क बजट, ऑडिट चेन
 python3 -I testnet_test.py    # docker में निजी टेस्टनेट: असली walletd और नोड, stdio पर MCP, CLI, x402, नोटरी, मेल
-python3 -I test_escrow.py     # 21 ऑफ़लाइन परीक्षण: एस्क्रो नियम, दोनों मोड, दोहराई गई कॉल, खोए उत्तर, शुल्क सीमा
+python3 -I test_escrow.py     # 25 ऑफ़लाइन परीक्षण: एस्क्रो नियम, दोनों मोड, दोहराई गई कॉल, खोए उत्तर, शुल्क सीमा
 HL_DIR=<hidden-v5> python3 escrowtest.py   # छिपी परत वाला निजी टेस्टनेट: दोनों मोड, रिले, रिफ़ंड, स्वीकृति
 ```
 

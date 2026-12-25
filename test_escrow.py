@@ -486,5 +486,51 @@ class Rules(Base):
         self.assertTrue(buyer.status()["escrow_enabled"])
 
 
+class Hardening(Base):
+    """Findings of the audit of 25.12.2026."""
+
+    def test_claim_floor_and_costly_claim(self):
+        buyer, seller = self.make(BUYER_HL), self.make(SELLER_HL, escrow_min_claim_bcn="60")
+        r = buyer.escrow.lock(SELLER_HL, "2", 8, reason="small")            # a claim's carrier costs 50
+        self.layer.mine(2)
+        self.assertTrue(seller.escrow.status()["incoming_locks"][0]["below_claim_floor"])
+        x = buyer.escrow.release(r["id"])["secret"]
+        self.refused(lambda: seller.escrow.claim(r["lock_id"], x), "below the owner's floor")
+        self.assertFalse([c for c in seller.hl.calls if "claim" in c])       # hlwallet never ran
+        self.assertEqual(seller.store.spent_last_day(self.clock()), 0)
+        plain = self.make(SELLER_HL)                                         # no floor: claimed, with a warning
+        self.assertIn("not less than", plain.escrow.claim(r["lock_id"], x)["warning"])
+
+    def test_node_cannot_set_a_status_or_a_key(self):
+        buyer = self.make(BUYER_HL)
+        r = buyer.escrow.lock(SELLER_HL, "3", 8, reason="x")
+        lk = self.layer.locks[r["lock_id"]]
+        lk["state"] = "pending"                                              # a node that says strange things
+        self.assertEqual(buyer.escrow.status(r["id"])["status"], "locked")
+        lk.update(state="claimed", x="ff" * 32)                              # a key that is not this lock's
+        buyer.escrow.sync()
+        row = buyer.escrow.row(r["id"])
+        self.assertEqual((row["status"], row["revealed"]), ("claimed", None))
+
+    def test_hash_of_a_claimed_lock_is_not_paid_again(self):
+        buyer, seller = self.make(BUYER_HL), self.make(SELLER_HL)
+        o = seller.escrow.offer("result", "3")
+        r = buyer.escrow.lock(SELLER_HL, "3", 8, mode="key", hash_hex=o["hash"], reason="first")
+        self.layer.mine(2)
+        seller.escrow.claim(r["lock_id"])
+        self.layer.mine(2)
+        self.refused(lambda: buyer.escrow.lock(SELLER_HL, "3", 8, mode="key", hash_hex=o["hash"], reason="again"),
+                     "its key is public")
+
+    def test_odd_wallet_answer_is_a_refusal_not_a_crash(self):
+        seller = self.make(SELLER_HL)
+        real = seller.escrow.hl
+        seller.escrow.hl = lambda *a, **k: "not a list" if "locks" in a else real(*a, **k)
+        self.refused(lambda: seller.escrow.status(), "unexpected list of locks")
+        self.refused(lambda: seller.escrow.claim("ab" * 32), "unexpected list of locks")
+        seller.escrow.hl = lambda *a, **k: [{"lock": "ab" * 32, "role": "receiver"}] if "locks" in a else real(*a, **k)
+        self.refused(lambda: seller.escrow.status(), "unexpected list of locks")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
