@@ -568,9 +568,28 @@ class Server(Base):
         self.assertEqual(self.settle_error("not base64!").status, 400)
 
     def test_proof_must_match(self):
+        other = "invalid_exact_bcn_payload_proof_not_for_offer"            # a true proof, nothing changed, not for this offer
         h, _ = self.offer_payload(message="ff" * 32)                       # proof sealed with another message
-        self.assertEqual(self.settle_error(h).error, "invalid_payload")
-        h, _ = self.offer_payload(pay_to=STRANGER)                         # paid someone else: a true proof, not ours
+        e = self.settle_error(h)
+        self.assertEqual((e.status, e.error), (402, other))
+        h, _ = self.offer_payload(pay_to=STRANGER)                         # paid someone else
+        self.assertEqual(self.settle_error(h).error, other)
+        h, tx = self.offer_payload()                                       # a true proof of another transaction
+        _, tx2 = self.offer_payload()
+        p = json.loads(base64.b64decode(h))
+        p["payload"]["transaction"] = tx2
+        self.assertEqual(self.settle_error(base64.b64encode(json.dumps(p).encode()).decode()).error, other)
+        self.assertEqual(self.wall.credits(), [])
+
+    def test_proof_for_another_offer_is_named_only_by_a_quorum(self):
+        honest = self.node
+
+        def split(url, method, params, timeout=30):                        # one node accepts the proof, the other says -203
+            if method == "check_sendproof" and url == "b":
+                return {"error": {"code": -203, "message": "x"}}
+            return honest(url, method, params)
+        self.start_server(nodes=["a", "b"], quorum=2, node=split)
+        h, _ = self.offer_payload(message="ff" * 32)
         self.assertEqual(self.settle_error(h).error, "invalid_payload")
 
     def test_unreadable_and_altered_proofs_are_told_apart(self):
@@ -634,7 +653,8 @@ class Server(Base):
         acc2 = self.wall.offer("/quote")
         p = {"x402Version": 2, "resource": self.wall.resource("/quote"), "accepted": acc2,
              "payload": {"transaction": tx, "sendproof": f"proof:{tx}:{KNOWN}:{acc2['extra']['nonce']}"}}
-        self.assertEqual(self.settle_error(base64.b64encode(json.dumps(p).encode()).decode()).error, "invalid_payload")
+        self.assertEqual(self.settle_error(base64.b64encode(json.dumps(p).encode()).decode()).error,
+                         "invalid_exact_bcn_payload_proof_not_for_offer")
         self.assertEqual(self.wall.credits(), [])
 
     def test_too_little(self):

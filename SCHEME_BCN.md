@@ -98,12 +98,14 @@ The server supports the x402 extension `payment-identifier`. The client names ea
 | Nonce forged or expired | 402 | error `invalid_payment_requirements` |
 | The nodes cannot read the proof (node error -201) | 402 | error `invalid_exact_bcn_payload_proof_unreadable` |
 | The proof was altered or does not match its transaction (node error -203) | 402 | error `invalid_exact_bcn_payload_proof_mismatch` |
-| Proof valid but for another recipient, message or Payment ID, locked coins, nodes refuse for different reasons, too little | 402 | error `invalid_payload` or `insufficient_funds` |
+| The nodes accept the proof and nothing in it was changed, but it is not for this offer: another transaction, recipient, message or Payment ID | 402 | error `invalid_exact_bcn_payload_proof_not_for_offer` |
+| Locked coins, a block reward, an old transaction version, nodes refuse for different reasons, a transaction already recorded for another offer (the proof is not read then) | 402 | error `invalid_payload` |
+| Too little paid | 402 | error `insufficient_funds` |
 | Transaction not in a block yet, or too few confirmations | 402 | `PAYMENT-RESPONSE` with `success: false`, `errorReason: settlement_pending`, `transaction` set; header `Retry-After` |
 | Credit used up | 402 | a new `PAYMENT-REQUIRED`, error `insufficient_funds` |
 | Nodes disagree or are unreachable | 503 | — |
 
-The two named proof errors are given only when `quorum` nodes answer with the same one.
+The three named proof errors are given only when `quorum` nodes lead to the same one, and only at the first check of a payment: once a transaction is recorded, its proof is not read again (see "Bearer credit" below).
 
 ## Security
 

@@ -33,6 +33,9 @@ TP_ERR = "invalid_exact_transaction_proof_"
 # check_sendproof: -201 the node cannot read the proof; -203 it reads it, but the proof was altered or is not for this
 # transaction. Told apart for the buyer: the first is a damaged copy, the second is never accepted.
 PROOF_ERR = {-201: "invalid_exact_bcn_payload_proof_unreadable", -203: "invalid_exact_bcn_payload_proof_mismatch"}
+# The node accepts the proof, nothing in it was changed, but it proves a payment that is not for this offer.
+PROOF_OTHER = "invalid_exact_bcn_payload_proof_not_for_offer"
+OTHER_ID = "another Payment ID than this offer's"
 TP_DOMAIN = "x402:exact:transaction-proof:"
 TP_REQUEST = ("requestBindingProfile", "requestBindingParams", "requestHash")
 TX_VERSION = 4              # Amethyst. In older transactions, which the chain still accepts, the payer can repeat an output
@@ -611,10 +614,11 @@ class Paywall:
                       and x.get("message") == nonce)
                 # a sendproof is valid also for coins locked for years or sent twice to one key, and does not say so
                 bad = ok and self._unspendable(url, tx, nonce)
+                # a true proof that is not for this offer: another transaction, recipient, message or Payment ID
+                kind = "ok" if ok and not bad else PROOF_OTHER if not ok or bad == OTHER_ID else "bad"
                 if bad:
-                    ok = False
                     print(f"bcn402: tx {tx} pays with {bad}: refused", file=sys.stderr)
-                answers.append(("ok" if ok else "bad", int(x.get("amount", 0)), max(0, -int(x.get("depth", 0)))))
+                answers.append((kind, int(x.get("amount", 0)), max(0, -int(x.get("depth", 0)))))
             except NodeError as e:
                 errors.append(str(e))
             except (TypeError, ValueError, AttributeError, KeyError):   # a node that answers nonsense is a failed node
@@ -623,8 +627,8 @@ class Paywall:
         good = [a for a in answers if a[0] == "ok"]
         bad = len(answers) - len(good)
         if bad >= quorum and not good:
-            # the two refusals a node tells apart are named only when `quorum` nodes give the same one
-            for kind in PROOF_ERR.values():
+            # a refusal is named only when `quorum` nodes lead to the same one
+            for kind in (*PROOF_ERR.values(), PROOF_OTHER):
                 if sum(a[0] == kind for a in answers) >= quorum:
                     raise Pay402(402, kind)
             raise Pay402(402, "invalid_payload")
@@ -652,7 +656,7 @@ class Paywall:
         # Only the Payment ID is fixed in the transaction itself: without this check an old payment to pay_to, made
         # for something else or recorded by another server, could be presented here as a new one.
         if str(t.get("payment_id") or "").lower() != nonce:
-            return "another Payment ID than this offer's"
+            return OTHER_ID
         return self._bad_coins(t, r)
 
     def _settlement(self, tx, row, call=None):
