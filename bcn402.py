@@ -30,6 +30,9 @@ CALL_ID_SCHEMA = {"$schema": "https://json-schema.org/draft/2020-12/schema", "ty
                   "required": ["required"]}
 TP = "transaction-proof"
 TP_ERR = "invalid_exact_transaction_proof_"
+# check_sendproof: -201 the node cannot read the proof; -203 it reads it, but the proof was altered or is not for this
+# transaction. Told apart for the buyer: the first is a damaged copy, the second is never accepted.
+PROOF_ERR = {-201: "invalid_exact_bcn_payload_proof_unreadable", -203: "invalid_exact_bcn_payload_proof_mismatch"}
 TP_DOMAIN = "x402:exact:transaction-proof:"
 TP_REQUEST = ("requestBindingProfile", "requestBindingParams", "requestHash")
 TX_VERSION = 4              # Amethyst. In older transactions, which the chain still accepts, the payer can repeat an output
@@ -600,8 +603,8 @@ class Paywall:
                 if "error" in r:
                     if (r["error"] or {}).get("code") == -202:      # not in a block yet
                         pending += 1
-                    else:
-                        answers.append(("bad", None, None))
+                    else:                                           # -201 cannot be read, -203 altered or another's
+                        answers.append((PROOF_ERR.get((r["error"] or {}).get("code"), "bad"), None, None))
                     continue
                 x = r.get("result") or {}
                 ok = (str(x.get("transaction_hash", "")).lower() == tx and x.get("address") == self.cfg["pay_to"]
@@ -620,6 +623,10 @@ class Paywall:
         good = [a for a in answers if a[0] == "ok"]
         bad = len(answers) - len(good)
         if bad >= quorum and not good:
+            # the two refusals a node tells apart are named only when `quorum` nodes give the same one
+            for kind in PROOF_ERR.values():
+                if sum(a[0] == kind for a in answers) >= quorum:
+                    raise Pay402(402, kind)
             raise Pay402(402, "invalid_payload")
         if len(good) >= quorum and bad < quorum:
             amounts = {a[1] for a in good}

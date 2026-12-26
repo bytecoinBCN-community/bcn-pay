@@ -96,10 +96,14 @@ The server supports the x402 extension `payment-identifier`. The client names ea
 | Malformed header or payload | 400 | `PAYMENT-REQUIRED`, error `invalid_payload` |
 | Wrong network, scheme or asset | 402 | error `invalid_network` / `unsupported_scheme` |
 | Nonce forged or expired | 402 | error `invalid_payment_requirements` |
-| Proof invalid, other recipient, other message, too little | 402 | error `invalid_payload` or `insufficient_funds` |
+| The nodes cannot read the proof (node error -201) | 402 | error `invalid_exact_bcn_payload_proof_unreadable` |
+| The proof was altered or does not match its transaction (node error -203) | 402 | error `invalid_exact_bcn_payload_proof_mismatch` |
+| Proof valid but for another recipient, message or Payment ID, locked coins, nodes refuse for different reasons, too little | 402 | error `invalid_payload` or `insufficient_funds` |
 | Transaction not in a block yet, or too few confirmations | 402 | `PAYMENT-RESPONSE` with `success: false`, `errorReason: settlement_pending`, `transaction` set; header `Retry-After` |
 | Credit used up | 402 | a new `PAYMENT-REQUIRED`, error `insufficient_funds` |
 | Nodes disagree or are unreachable | 503 | — |
+
+The two named proof errors are given only when `quorum` nodes answer with the same one.
 
 ## Security
 

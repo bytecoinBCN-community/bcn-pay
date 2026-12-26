@@ -42,7 +42,7 @@ class Node:
                 return {"error": {"code": -201, "message": "bad proof"}}
             t = self.w.txs.get(h)
             if not t or a != t["to"]:
-                return {"error": {"code": -201, "message": "proof does not match"}}
+                return {"error": {"code": -203, "message": "proof does not match"}}
             if h not in self.mined:
                 return {"error": {"code": -202, "message": "Transaction is not in main chain"}}
             return {"result": {"transaction_hash": h, "address": a, "message": m,
@@ -327,7 +327,8 @@ class Hardening(Base):
             with self.assertRaises(bx.Pay402) as cm:
                 self.wall.settle("/quote", header(i))
             codes.append((cm.exception.status, cm.exception.error))
-        self.assertEqual(codes, [(402, "invalid_payload"), (402, "invalid_payload"), (503, "too_many_payment_checks")])
+        unreadable = "invalid_exact_bcn_payload_proof_unreadable"
+        self.assertEqual(codes, [(402, unreadable), (402, unreadable), (503, "too_many_payment_checks")])
         self.clock.t += 61
         with self.assertRaises(bx.Pay402) as cm:
             self.wall.settle("/quote", header(9))
@@ -569,7 +570,40 @@ class Server(Base):
     def test_proof_must_match(self):
         h, _ = self.offer_payload(message="ff" * 32)                       # proof sealed with another message
         self.assertEqual(self.settle_error(h).error, "invalid_payload")
-        h, _ = self.offer_payload(pay_to=STRANGER)                         # paid someone else
+        h, _ = self.offer_payload(pay_to=STRANGER)                         # paid someone else: a true proof, not ours
+        self.assertEqual(self.settle_error(h).error, "invalid_payload")
+
+    def test_unreadable_and_altered_proofs_are_told_apart(self):
+        def header(proof):
+            h, tx = self.offer_payload()
+            p = json.loads(base64.b64decode(h))
+            p["payload"]["sendproof"] = proof(p["payload"]["sendproof"])
+            return base64.b64encode(json.dumps(p).encode()).decode(), tx
+        h, tx = header(lambda s: "junk")                                   # the node cannot read it: -201
+        e = self.settle_error(h)
+        self.assertEqual((e.status, e.error), (402, "invalid_exact_bcn_payload_proof_unreadable"))
+        h, tx = header(lambda s: s.replace(KNOWN, STRANGER))               # readable, but altered: -203
+        e = self.settle_error(h)
+        self.assertEqual((e.status, e.error), (402, "invalid_exact_bcn_payload_proof_mismatch"))
+        self.assertEqual(self.wall.credits(), [])                          # neither one is recorded as a payment
+
+    def test_proof_refusal_is_named_only_by_a_quorum(self):
+        honest = self.node
+
+        def split(url, method, params, timeout=30):                        # one node says -201, the other -203
+            if method == "check_sendproof":
+                return {"error": {"code": -201 if url == "a" else -203, "message": "x"}}
+            return honest(url, method, params)
+        self.start_server(nodes=["a", "b"], quorum=2, node=split)
+        h, _ = self.offer_payload()
+        self.assertEqual(self.settle_error(h).error, "invalid_payload")
+
+        def other(url, method, params, timeout=30):                        # a code this server does not know
+            if method == "check_sendproof":
+                return {"error": {"code": -5, "message": "x"}}
+            return honest(url, method, params)
+        self.start_server(nodes=["a", "b"], quorum=2, node=other)
+        h, _ = self.offer_payload()
         self.assertEqual(self.settle_error(h).error, "invalid_payload")
 
     def test_time_locked_coins_are_not_a_payment(self):
@@ -658,7 +692,7 @@ class Server(Base):
 
         def nodes(url, method, params, timeout=30):
             if url == "c":
-                return {"error": {"code": -201, "message": "proof does not match"}}   # out of sync or lying
+                return {"error": {"code": -203, "message": "proof does not match"}}   # out of sync or lying
             return honest(url, method, params)
         self.start_server(nodes=["a", "b", "c"], quorum=2, node=nodes)
         h, _ = self.offer_payload()
@@ -666,7 +700,7 @@ class Server(Base):
 
         def two_bad(url, method, params, timeout=30):
             if url in ("b", "c"):
-                return {"error": {"code": -201, "message": "proof does not match"}}
+                return {"error": {"code": -203, "message": "proof does not match"}}
             return honest(url, method, params)
         self.start_server(nodes=["a", "b", "c"], quorum=2, node=two_bad)
         h, _ = self.offer_payload()
