@@ -1,6 +1,6 @@
 # Scheme: `exact` on Bytecoin (BCN), `transaction-proof` binding
 
-Status: draft, 24.12.2026. Implemented by `bcn402.py` (seller) and `bcn_fetch` in `bcnpay.py` (buyer), tested on private test networks only. **Not submitted to x402.** Built on the x402 document [`scheme_exact_transaction_proof.md`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_transaction_proof.md) v1.0 (merged 16.12.2026, with the note on lost answers of 22.12.2026). The older prepaid scheme is [SCHEME_BCN.md](SCHEME_BCN.md); a section below compares the two.
+Status: draft, 24.12.2026. Implemented by `bcn402.py` (seller) and `bcn_fetch` in `bcnpay.py` (buyer), tested on private test networks only. Proposed to x402 for discussion in [issue 4914](https://github.com/x402-foundation/x402/issues/4914) on 25.12.2026; not reviewed or accepted by x402. Built on the x402 document [`scheme_exact_transaction_proof.md`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_transaction_proof.md) v1.0 (merged 16.12.2026, with the note on lost answers of 22.12.2026). The older prepaid scheme is [SCHEME_BCN.md](SCHEME_BCN.md); a section below compares the two.
 
 ## Summary
 
@@ -16,7 +16,7 @@ This document only defines the network items the parent asks for. Payload, bindi
 | `asset` | `BCN`, the native coin. `amount` is in atomic units: 1 BCN = 100000000 |
 | `transactionId` | transaction hash, 64 lowercase hex characters |
 | `payTo` | Base58 address exactly as the wallet prints it. Case matters; it MUST NOT be changed |
-| `payer` | not available, see below |
+| `payer` | not available: the receipt leaves the field out, see below |
 | Binding modes | `commitment` only |
 | Commitment carrier | the Payment ID: 32 bytes in the transaction's `extra` nonce field (nonce tag `0x00`). Its bytes are the SHA-256 digest in order, so the hex form equals the commitment's hex form |
 | Transfer | the sum of the transaction's outputs that belong to `payTo` |
@@ -75,8 +75,8 @@ commitment  7277377bbf18a3220f4567eb475c6caf11b757ac7669586c9089b1e9a5ab01ab
 
 ## Open questions for the x402 maintainers
 
-1. **`payer`.** The parent returns the debited account in the receipt. On Bytecoin nobody but the payer knows it. Proposal: allow `"payer": ""` where a network hides senders. Zcash and Monero need the same.
-2. **Proof instead of a view key.** A Bytecoin **sendproof** lets any node confirm the amount and the recipient, so the seller needs no wallet and shows no view key to anyone. The parent's payload has no field for it, and a binding must not add one. Proposal: an optional `transferProof` string for networks where the recipient is not visible.
+1. **`payer`.** The parent's text reads as if the debited account is always observed on chain. On Bytecoin nobody but the payer knows it. `payer` is optional in the x402 core specification, so this binding leaves it out of the `SettlementResponse`; earlier versions of this draft returned `"payer": ""`. Asked in [x402 issue 4914](https://github.com/x402-foundation/x402/issues/4914), 25.12.2026: a reviewer there suggested omitting the field and adding "or omitted when the network does not expose the debited account" to three sentences of the parent. That change to the parent is not made yet.
+2. **Proof instead of a view key.** A Bytecoin **sendproof** lets any node confirm the amount and the recipient, so the seller needs no wallet and shows no view key to anyone. The parent's payload has no field for it, and a binding must not add one. This would be a change to the core, so it is not part of this proposal.
 3. **Prepaid calls.** One transaction buys one request, and overpayment gives no credit. With 2-minute blocks that is slow for cheap calls.
 
 ## Compared with SCHEME_BCN.md

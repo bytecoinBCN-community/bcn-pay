@@ -99,7 +99,7 @@ def shop(A, V, pay):
         s, body, _, st = http("/quote?n=1", good)
         print("  answer:", s, body.decode()[:120], json.dumps(st))
         T.check(s == 200 and b"quote" in body and st.get("success") is True, "the buyer gets the resource")
-        T.check(st.get("transaction") == good["payload"]["transactionId"] and st.get("payer") == "", "receipt")
+        T.check(st.get("transaction") == good["payload"]["transactionId"] and "payer" not in st, "receipt")
         got = answer("/quote?n=1", good)
         T.check(got == (402, "duplicate_settlement"), f"the same payment again: refused {got}")
 

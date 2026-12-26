@@ -864,7 +864,8 @@ class TransactionProof(TpBase):
         p, tx = self.buy("/up?a=1")
         s, body, _, st = self.http("/up?a=1", p)
         self.assertEqual((s, json.loads(body)), (200, {"upstream": "/data?a=1"}))
-        self.assertEqual((st["success"], st["transaction"], st["network"], st["payer"]), (True, tx, "bytecoin:testnet", ""))
+        self.assertEqual((st["success"], st["transaction"], st["network"]), (True, tx, "bytecoin:testnet"))
+        self.assertNotIn("payer", st)       # the payer is not visible on Bytecoin: the optional field is left out
         self.refuse(p, "duplicate_settlement", "/up?a=1")
 
     def test_overpayment_buys_one_call(self):

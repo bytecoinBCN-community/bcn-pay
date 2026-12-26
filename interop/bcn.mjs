@@ -94,11 +94,11 @@ export class BcnFacilitator {
   constructor(viewWallet, node, minConfirmations) { Object.assign(this, { viewWallet, node, minConfirmations }); }
   getExtra() { return { minConfirmations: this.minConfirmations }; }
   getSigners() { return []; }
-  async verify() { return { isValid: true, payer: "" }; }
+  async verify() { return { isValid: true }; }
 
   async settle(p, req) {
     const { transactionId, secret } = p.payload ?? {};
-    const fail = r => ({ success: false, errorReason: r, transaction: transactionId ?? "", network: req.network, payer: "" });
+    const fail = r => ({ success: false, errorReason: r, transaction: transactionId ?? "", network: req.network });
     if (!/^[0-9a-f]{64}$/.test(transactionId ?? "") || !/^[0-9a-f]{64}$/.test(secret ?? "")) return fail(ERR + "payload");
     let raw;
     try { raw = await rpc(this.node, "get_raw_transaction", { hash: transactionId }); } catch { return fail(ERR + "transaction_not_found"); }
@@ -118,6 +118,6 @@ export class BcnFacilitator {
     if (mine < Number(req.amount)) return fail(ERR + "insufficient_amount");
     if (this.used.has(transactionId)) return fail("duplicate_settlement");
     this.used.add(transactionId);
-    return { success: true, transaction: transactionId, network: req.network, payer: "" };
+    return { success: true, transaction: transactionId, network: req.network };
   }
 }

@@ -328,7 +328,7 @@ class Paywall:
         paid, conf = self._verify(tx, proof, nonce)
         if conf < min_conf:
             raise Pay402(402, "settlement_pending", {"success": False, "errorReason": "settlement_pending",
-                                                    "transaction": tx, "network": net, "payer": ""}, retry_after=60)
+                                                    "transaction": tx, "network": net}, retry_after=60)
         units = min(max_units, paid // amount)
         if units < 1:
             raise Pay402(402, "insufficient_funds")
@@ -346,7 +346,7 @@ class Paywall:
         network and payTo are fixed for this store."""
         def fail(code, retry_after=None):
             return Pay402(402, code, {"success": False, "errorReason": code, "transaction": tx,
-                                      "network": self.cfg["network"], "payer": ""}, retry_after=retry_after)
+                                      "network": self.cfg["network"]}, retry_after=retry_after)
 
         # 1. structure; the terms come from this server, `accepted` is only compared with them
         try:
@@ -631,7 +631,7 @@ class Paywall:
             return amounts.pop(), min(a[2] for a in good)
         if pending >= quorum and len(good) < quorum:
             raise Pay402(402, "settlement_pending", {"success": False, "errorReason": "settlement_pending",
-                                                    "transaction": tx, "network": self.cfg["network"], "payer": ""},
+                                                    "transaction": tx, "network": self.cfg["network"]},
                          retry_after=60)
         raise Pay402(503, "nodes_disagree_or_unreachable")
 
@@ -650,7 +650,7 @@ class Paywall:
 
     def _settlement(self, tx, row, call=None):
         """SettlementResponse, plus two private keys for the HTTP handler: _call (the id) and _reply (stored reply)."""
-        s = {"success": True, "transaction": tx, "network": self.cfg["network"], "payer": "",
+        s = {"success": True, "transaction": tx, "network": self.cfg["network"],
              "amount": str(row["amount"]),
              "extensions": {"bcn-credit": {"units": row["units"], "remaining": row["remaining"]}}}
         if call is not None:

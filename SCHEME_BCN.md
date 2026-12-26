@@ -76,11 +76,11 @@ The server MUST:
 5. Serve the resource and return `PAYMENT-RESPONSE: base64(SettlementResponse)`.
 
 ```json
-{"success": true, "transaction": "<tx hash>", "network": "bytecoin:testnet", "payer": "", "amount": "50000000",
+{"success": true, "transaction": "<tx hash>", "network": "bytecoin:testnet", "amount": "50000000",
  "extensions": {"bcn-credit": {"units": 10, "remaining": 9}}}
 ```
 
-`payer` is empty: the payer's address is not revealed by the protocol.
+`payer` is left out (the field is optional in x402): the payer's address is not revealed by the protocol.
 
 A unit is charged only for an answer. If the resource fails (5xx) or refuses the request (4xx), the unit goes back; a seller can charge for 4xx answers of a route with `charge_errors`. Every response carries `Cache-Control: no-store`, and a request with more than one `PAYMENT-SIGNATURE` header is refused with 400.
 
