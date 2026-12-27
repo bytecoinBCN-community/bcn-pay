@@ -572,7 +572,17 @@ class Server(Base):
         s = self.wall.settle("/quote", h)
         self.assertEqual((s["success"], s["transaction"], s["extensions"]["bcn-credit"]), (True, tx, {"units": 2, "remaining": 1}))
         self.assertEqual(self.wall.settle("/quote", h)["extensions"]["bcn-credit"]["remaining"], 0)
-        self.assertEqual(self.settle_error(h).error, "insufficient_funds")
+        e = self.settle_error(h)                                           # recorded, credit used: not "too little"
+        self.assertEqual((e.status, e.error, e.settlement), (402, "duplicate_settlement", None))
+
+    def test_used_payment_is_named_whatever_the_proof_says(self):
+        """Once a payment is recorded its proof is not read again: a changed proof gets the same answer."""
+        h, tx = self.offer_payload()
+        self.wall.settle("/quote", h)
+        p = json.loads(base64.b64decode(h))
+        p["payload"]["sendproof"] = "junk"
+        self.assertEqual(self.settle_error(base64.b64encode(json.dumps(p).encode()).decode()).error, "duplicate_settlement")
+        self.assertEqual(len(self.wall.credits()), 1)
 
     def test_tampered_offer(self):
         for m in (lambda a: a.update(amount="1"), lambda a: a["extra"].update(maxUnits=1000),

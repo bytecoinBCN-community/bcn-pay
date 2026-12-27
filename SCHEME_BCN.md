@@ -102,7 +102,7 @@ The server supports the x402 extension `payment-identifier`. The client names ea
 | Locked coins, a block reward, an old transaction version, nodes refuse for different reasons, a transaction already recorded for another offer (the proof is not read then) | 402 | error `invalid_payload` |
 | Too little paid | 402 | error `insufficient_funds` |
 | Transaction not in a block yet, or too few confirmations | 402 | `PAYMENT-RESPONSE` with `success: false`, `errorReason: settlement_pending`, `transaction` set; header `Retry-After` |
-| Credit used up | 402 | a new `PAYMENT-REQUIRED`, error `insufficient_funds` |
+| The payment is recorded and its credit is used up | 402 | a new `PAYMENT-REQUIRED`, error `duplicate_settlement` (it was `insufficient_funds` until 27.12.2026). Nothing about the payment is returned: whoever presents it may not be the payer. To get a lost answer again, repeat the request with its `payment-identifier` within the replay window (`replay_hours`) |
 | Nodes disagree or are unreachable | 503 | — |
 
 The three named proof errors are given only when `quorum` nodes lead to the same one, and only at the first check of a payment: once a transaction is recorded, its proof is not read again (see "Bearer credit" below).

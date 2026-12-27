@@ -1,0 +1,477 @@
+{
+ "about": "bcn402.py, scheme exact with a sendproof, public Bytecoin test network. One payment; two seller objects made for this run that share one secret (below; it signs nothing else and must never be used again): `seller`, and `seller_other_address` for case 4a; one node asked twice. All addresses belong to wallets of our test stand; none of them is the payer's. `depth` in the node answers is as of the run and changes with every block. Case 4c names the transaction of an older payment of the same stand.",
+ "bcn402_sha256": "f42a1f7f53a62739f736f59715087fbc4b4a4aaec394a9b4be74b6bc545182c1",
+ "seller": {
+  "network": "bytecoin:testnet",
+  "pay_to": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+  "public_url": "http://127.0.0.1:29400",
+  "quorum": 2,
+  "min_confirmations": 1,
+  "nonce_ttl_hours": 48,
+  "secret": "892ec01be7068d80d78ff4a50a5e5666ee0c0ba853d20a1188fa545706e78c6f",
+  "route": "/quote",
+  "price_atomic": "50000000"
+ },
+ "seller_other_address": {
+  "network": "bytecoin:testnet",
+  "pay_to": "bcnZ9DFzMXaCFYK3eaMojgjHm7Q8MePSUhgNC3jKPro8PC6p3ccWJUt9hqdFQB526MdsFpdArr2r9ZjJ78ctWydT9SVXfjt7oF",
+  "public_url": "http://127.0.0.1:29400",
+  "quorum": 2,
+  "min_confirmations": 1,
+  "nonce_ttl_hours": 48,
+  "secret": "892ec01be7068d80d78ff4a50a5e5666ee0c0ba853d20a1188fa545706e78c6f",
+  "route": "/quote",
+  "price_atomic": "50000000"
+ },
+ "nonce_formula": "HMAC-SHA256(key = the secret decoded from hex, message = 'bcn-x402-v1|network|payTo|amount|resource.url|issued|salt|maxUnits|minConfirmations')",
+ "transaction": {
+  "hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+  "payment_id": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281",
+  "block_height": 24069,
+  "version": 4,
+  "unlock_block_or_timestamp": 0
+ },
+ "cases": [
+  {
+   "case": "1. not a proof at all ('junk')",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "junk"
+    }
+   },
+   "node_check_sendproof": {
+    "code": -201,
+    "data": {},
+    "message": "Failed to parse proof object ex.what=Failed to parse json, Unexpected character, ...j <-- here"
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_unreadable"
+  },
+  {
+   "case": "2. one character changed, old checksum",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SW1Gh89Ru3L9bu6eTHvtUGLYb9MjHxX1ucQNyNi96RkEU4Ewu2A6iCGTSjWRLA4tJnzqwuzj9uLR8H2RxNcJ6RzRi8TvzCf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBemtyjYY6KYJmvCk23W3nBD9XTdp2PdxknhVPQPSEixcR4ZoM4R3APfoi9GwmrENjKeu7ZNS4FzX9rFyCJz18ctJ6iKVmq6dWrUsjz8so63CPModqJEvZXuffLAfV1w5gnbMDXx3wxkBJauCLvLrMc8m2LtySg2smjXt9zHXr2WCKLuar7679cr4pXWn5ci3k8ZGB4xQvipHVeEWcCGDMoGEDvT5wqHP1F5WHYTbbuE49687xAbBiVurKRFoSfejNsjK2Q9TAtfeFgGbzMK4xUC4AmMSETMbNdtqshaukHi7A4JdUJrrksrXnwH"
+    }
+   },
+   "node_check_sendproof": {
+    "code": -201,
+    "data": {},
+    "message": "Failed to parse proof object ex.what=Failed to parse json, Unexpected character, ...b <-- here"
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_unreadable"
+  },
+  {
+   "case": "3. one character changed, checksum repaired",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SW1Gh89Ru3L9bu6eTHvtUGLYb9MjHxX1ucQNyNi96RkEU4Ewu2A6iCGTSjWRLA4tJnzqwuzj9uLR8H2RxNcJ6RzRi8TvzCf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBemtyjYY6KYJmvCk23W3nBD9XTdp2PdxknhVPQPSEixcR4ZoM4R3APfoi9GwmrENjKeu7ZNS4FzX9rFyCJz18ctJ6iKVmq6dWrUsjz8so63CPModqJEvZXuffLAfV1w5gnbMDXx3wxkBJauCLvLrMc8m2LtySg2smjXt9zHXr2WCKLuar7679cr4pXWn5ci3k8ZGB4xQvipHVeEWcCGDMoGEDvT5wqHP1F5WHYTbbuE49687xAbBiVurKRFoSfejNsjK2Q9TAtfeFgGbzMK4xUC4AmMSETMbNdtqshaukHi7A4JdUJrrkwfHZPX"
+    }
+   },
+   "node_check_sendproof": {
+    "code": -203,
+    "data": {
+     "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6"
+    },
+    "message": "Proof object does not match transaction or was tampered with transaction_hash=e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6"
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_mismatch"
+  },
+  {
+   "case": "4. true proof of this payment, another message",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SaTueuJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJ8QgRfFWTzmJ8QgReRh2xGf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBfu1rECD2w7kUp4xzuJ1RFzJUZTmE6dXUVJEy8xT82KAWFGprAfZfe911YxgBPhhD9wE2EMAmguhjM4T3Ft6amr6NeVVdNUf5CFM9vNHaHCrKhTBWAjWyanYCXFBQ2YtZRAG3V8wSVAbexsdTiPr4QedKTMqLQxccAbDVmqfnzCa5Gdbx1neaHJ6DNBq9jJ4ad45y9TKqZTGT52fofF5VwmqQdfugBYHsb4B5joMNoNuuTe1JdeH9xXvGEpRdvrxRh2c6V36pzQbCfVf8cCvgfzcJRQJzy8fqn3R52VwJVwJKVodFwj3LdFAbwm"
+    }
+   },
+   "node_check_sendproof": {
+    "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "address": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+    "amount": 50000000,
+    "message": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "output_indexes": [
+     3
+    ],
+    "depth": -1,
+    "secret_message": ""
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_not_for_offer"
+  },
+  {
+   "case": "4a. true proof, payment went to another address",
+   "seller": "seller_other_address",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZ9DFzMXaCFYK3eaMojgjHm7Q8MePSUhgNC3jKPro8PC6p3ccWJUt9hqdFQB526MdsFpdArr2r9ZjJ78ctWydT9SVXfjt7oF",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391084,
+      "salt": "5f25c3883e97c00d8dd52487aa252ce7",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "5f02d87517022f1f72c1b57d7ddbd582e22f0d27de2fec999bf5395073b86116"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8RKpSimHmFpnzNz6uX9RwFJuFmtaCHRjtR51fFx5Hm9Eqwp42xd96TWj9SEq5fHxb2USZPqU89Zw3ayphjkbA4jSobPcN9nf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBdhpynyLBCdpHdwxY1QSD77fxv21BRoxRpawWCtFc6YuunU7sJYVZcZHxuA8srMSSwxzishJnVRPbDy4Xa43JGFMGVSC8FVQSBR3n2t8MGaVKHPv6gWEWXzdBCicBGVUApqa7iVNoyyNBKVaYSV5gefRvNzTx3fGxAFCuNiQhCoXFFuHFYQvEcEYeDjfhyuqJU5u88NnTTb1dfp14NvibHh87e6T6VF6WjK8kZ5JX761b6RrFjctKkScV2mzp7TaUBmD1Hqcho8Vg2oQLzAwkBYyC88BhdPhpA5P5JES7qQwXbWk7nTQyo9hKeN"
+    }
+   },
+   "node_check_sendproof": {
+    "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "address": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+    "amount": 50000000,
+    "message": "5f02d87517022f1f72c1b57d7ddbd582e22f0d27de2fec999bf5395073b86116",
+    "output_indexes": [
+     3
+    ],
+    "depth": -1,
+    "secret_message": ""
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_not_for_offer"
+  },
+  {
+   "case": "4b. true proof, message fits, other Payment ID",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391085,
+      "salt": "b86e622980417faa5e60ea383b803869",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "ad9b47aa5b47a027389ac1bb38eb6be8c5baa7080de96b935efae3d75c3a2163"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8ST3Erd9jZhePvJaWAHFrBRRMYUGQHbJ8v7BvxnDA6bbFMmGWheHG7YnrqWc7AA6bDKxEHRDSHvmtpNp5f1S9PvoESMRuHzf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBgp2GmJLVK5GnUhBuBJiP3VtzywP8PoTcD6k4wedXrSn5TMkRyVFdJbcBSD8TRC29e7Nz5fYy4LkU4bQuu1tNcMTsocixtnQYAeWi71mMJh5eGHX9pbhDLZmTzRqNgiVhAH9TGo8a2Y62dZTX9oCa3jVmj4cHJaFiXwVh2Vpk5WHXuMheWsEEWyBpU38Wv1FDzAZq9rUGQvFNUdScRKs1gzQG7QLg2onK6sLChHak74cMAAEipD3mBvyjFqSnrFzv8fS4Raoog2A3fL5WSqWb5ZG7ZfqUyiD8wV3nXC3HFfphEaK5bUQgYXFbDv"
+    }
+   },
+   "node_check_sendproof": {
+    "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "address": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+    "amount": 50000000,
+    "message": "ad9b47aa5b47a027389ac1bb38eb6be8c5baa7080de96b935efae3d75c3a2163",
+    "output_indexes": [
+     3
+    ],
+    "depth": -1,
+    "secret_message": ""
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_not_for_offer"
+  },
+  {
+   "case": "4c. true proof, payload names another tx (an older payment of the same stand)",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "ff81c443f037ee00ece70f1bd9427a7593233dffe83e9d673b8c98a3b780b3cb",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SW1Gh89Ru3L9bu6eTHvtUGLYb9MjHxX1ucQNyNi96RkEU4Ewu2A6iCGTSjWRLA4tJnzqwuzj9uLR8H2RxNcJ6RzRpfzm8Uf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBemtyjYY6KYJmvCk23W3nBD9XTdp2PdxknhVPQPSEixcR4ZoM4R3APfoi9GwmrENjKeu7ZNS4FzX9rFyCJz18ctJ6iKVmq6dWrUsjz8so63CPModqJEvZXuffLAfV1w5gnbMDXx3wxkBJauCLvLrMc8m2LtySg2smjXt9zHXr2WCKLuar7679cr4pXWn5ci3k8ZGB4xQvipHVeEWcCGDMoGEDvT5wqHP1F5WHYTbbuE49687xAbBiVurKRFoSfejNsjK2Q9TAtfeFgGbzMK4xUC4AmMSETMbNdtqshaukHi7A4JdUJrrksrXnwH"
+    }
+   },
+   "node_check_sendproof": {
+    "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "address": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+    "amount": 50000000,
+    "message": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281",
+    "output_indexes": [
+     3
+    ],
+    "depth": -1,
+    "secret_message": ""
+   },
+   "seller_http_status": 402,
+   "seller_answer": "invalid_exact_bcn_payload_proof_not_for_offer"
+  },
+  {
+   "case": "5. the untouched proof",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SW1Gh89Ru3L9bu6eTHvtUGLYb9MjHxX1ucQNyNi96RkEU4Ewu2A6iCGTSjWRLA4tJnzqwuzj9uLR8H2RxNcJ6RzRpfzm8Uf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBemtyjYY6KYJmvCk23W3nBD9XTdp2PdxknhVPQPSEixcR4ZoM4R3APfoi9GwmrENjKeu7ZNS4FzX9rFyCJz18ctJ6iKVmq6dWrUsjz8so63CPModqJEvZXuffLAfV1w5gnbMDXx3wxkBJauCLvLrMc8m2LtySg2smjXt9zHXr2WCKLuar7679cr4pXWn5ci3k8ZGB4xQvipHVeEWcCGDMoGEDvT5wqHP1F5WHYTbbuE49687xAbBiVurKRFoSfejNsjK2Q9TAtfeFgGbzMK4xUC4AmMSETMbNdtqshaukHi7A4JdUJrrksrXnwH"
+    }
+   },
+   "node_check_sendproof": {
+    "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "address": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+    "amount": 50000000,
+    "message": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281",
+    "output_indexes": [
+     3
+    ],
+    "depth": -1,
+    "secret_message": ""
+   },
+   "seller_http_status": 200,
+   "seller_answer": {
+    "success": true,
+    "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "network": "bytecoin:testnet",
+    "amount": "50000000",
+    "extensions": {
+     "bcn-credit": {
+      "units": 1,
+      "remaining": 0
+     }
+    }
+   }
+  },
+  {
+   "case": "6. the untouched proof again, credit used",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SW1Gh89Ru3L9bu6eTHvtUGLYb9MjHxX1ucQNyNi96RkEU4Ewu2A6iCGTSjWRLA4tJnzqwuzj9uLR8H2RxNcJ6RzRpfzm8Uf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBemtyjYY6KYJmvCk23W3nBD9XTdp2PdxknhVPQPSEixcR4ZoM4R3APfoi9GwmrENjKeu7ZNS4FzX9rFyCJz18ctJ6iKVmq6dWrUsjz8so63CPModqJEvZXuffLAfV1w5gnbMDXx3wxkBJauCLvLrMc8m2LtySg2smjXt9zHXr2WCKLuar7679cr4pXWn5ci3k8ZGB4xQvipHVeEWcCGDMoGEDvT5wqHP1F5WHYTbbuE49687xAbBiVurKRFoSfejNsjK2Q9TAtfeFgGbzMK4xUC4AmMSETMbNdtqshaukHi7A4JdUJrrksrXnwH"
+    }
+   },
+   "node_check_sendproof": {
+    "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+    "address": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+    "amount": 50000000,
+    "message": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281",
+    "output_indexes": [
+     3
+    ],
+    "depth": -1,
+    "secret_message": ""
+   },
+   "seller_http_status": 402,
+   "seller_answer": "duplicate_settlement"
+  },
+  {
+   "case": "7. altered proof after the payment was accepted",
+   "seller": "seller",
+   "payment_payload": {
+    "x402Version": 2,
+    "resource": {
+     "url": "http://127.0.0.1:29400/quote",
+     "description": "",
+     "mimeType": "application/json"
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "bytecoin:testnet",
+     "amount": "50000000",
+     "asset": "BCN",
+     "payTo": "bcnZAn9eu5nY9yFhFsHNUTcCQrbw2JHMjTBWdyBhGJmnKRj4ZWSgvJG8s3SrLUH4UcZkrMoSp7qRhPhQtQzFPv4P1m9GzXJCz5",
+     "maxTimeoutSeconds": 172800,
+     "extra": {
+      "paymentFlow": "upfront",
+      "issued": 1798391057,
+      "salt": "aa11db1347d2c4cd9bc6c8081bb1f920",
+      "maxUnits": 1,
+      "minConfirmations": 1,
+      "nonce": "cddc2e0f7730e6b893e2eaf214dc0cddbec96efa3ef7659ad3145989d551f281"
+     }
+    },
+    "payload": {
+     "transaction": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6",
+     "sendproof": "bcn1PRoof1R1pNXDQUJAD3bz4bv21tMaNbNeMFkcFXC5jBmoA9LG4XmUmStYXz1eho4Tot6116Q5GdXJp1nYXPtcC5QKxx3RjTkWo4Z8SW1Gh89Ru3L9bu6eTHvtUGLYb9MjHxX1ucQNyNi96RkEU4Ewu2A6iCGTSjWRLA4tJnzqwuzj9uLR8H2RxNcJ6RzRi8TvzCf2isjhkAPAJ9QNpncGTcupCWWmBU4zsVeSpKmBemtyjYY6KYJmvCk23W3nBD9XTdp2PdxknhVPQPSEixcR4ZoM4R3APfoi9GwmrENjKeu7ZNS4FzX9rFyCJz18ctJ6iKVmq6dWrUsjz8so63CPModqJEvZXuffLAfV1w5gnbMDXx3wxkBJauCLvLrMc8m2LtySg2smjXt9zHXr2WCKLuar7679cr4pXWn5ci3k8ZGB4xQvipHVeEWcCGDMoGEDvT5wqHP1F5WHYTbbuE49687xAbBiVurKRFoSfejNsjK2Q9TAtfeFgGbzMK4xUC4AmMSETMbNdtqshaukHi7A4JdUJrrkwfHZPX"
+    }
+   },
+   "node_check_sendproof": {
+    "code": -203,
+    "data": {
+     "transaction_hash": "e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6"
+    },
+    "message": "Proof object does not match transaction or was tampered with transaction_hash=e20b2a4f3688b6d1279724aa7b7f37cd80f6ca45735e7afc3645afe8b2af2ca6"
+   },
+   "seller_http_status": 402,
+   "seller_answer": "duplicate_settlement"
+  }
+ ]
+}

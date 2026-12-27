@@ -391,7 +391,7 @@ class Paywall:
             try:
                 used = self._consume(tx, expect, call, request)
             except Pay402 as e:
-                code = {"invalid_payload": TP_ERR + "commitment", "insufficient_funds": "duplicate_settlement"}.get(e.error)
+                code = {"invalid_payload": TP_ERR + "commitment", "duplicate_settlement": "duplicate_settlement"}.get(e.error)
                 raise fail(code) if code else e
             return used and self._settlement(tx, used, call)
 
@@ -529,7 +529,8 @@ class Paywall:
                         raise Pay402(409, "payment_identifier_in_progress", retry_after=5)
                     return dict(row, reply=(old["status"], old["ctype"], bytes(old["body"])))
             if row["remaining"] < 1:
-                raise Pay402(402, "insufficient_funds")
+                # recorded and used up: not "too little". Whoever asks may not be the payer, so nothing else is said
+                raise Pay402(402, "duplicate_settlement")
             self.db.execute("UPDATE credits SET remaining = remaining - 1, last_used = ? WHERE tx = ?", (self.now(), tx))
             if call is not None:
                 self.db.execute("INSERT INTO replies (tx, call_id, request, created) VALUES (?,?,?,?)",
