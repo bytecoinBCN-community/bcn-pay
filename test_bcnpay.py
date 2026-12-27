@@ -412,6 +412,30 @@ class Hardening(Base):
         self.assertEqual(p.status()["spent_last_24h_bcn"], "0")
         self.assertTrue(p.store.verify_audit()["intact"])
 
+    def test_released_payment_is_paid_again_only_as_a_new_one(self):
+        """After the wallet said "no such transaction" and the wait passed: the old key stays bound to the failed
+        row, and a new call for the same invoice is a new payment."""
+        invoice = "ab" * 32
+        self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
+        p = self.make()
+        pid = self.refused(lambda: p.pay(KNOWN, "1", payment_id=invoice, request_key="k"), "not reachable").extra["id"]
+        self.w.fail_send = None                                            # the wallet answers again
+        held = p.pay(KNOWN, "1", payment_id=invoice, request_key="k2")     # while held: the same row, nothing sent
+        self.assertEqual((held["id"], held["status"]), (pid, "sending"))
+        self.clock.t += bp.STALE_BROADCAST + 1
+        self.assertEqual(p.payment_status(pid)["status"], "failed")        # released
+        self.assertEqual(p.status()["spent_last_24h_bcn"], "0")
+        old = p.pay(KNOWN, "1", payment_id=invoice, request_key="k")       # the old key: still the failed row
+        self.assertEqual((old["id"], old["status"]), (pid, "failed"))
+        self.assertEqual(self.w.sent, [])
+        new = p.pay(KNOWN, "1", payment_id=invoice, request_key="k3")      # a new key: a new payment, once
+        self.assertEqual(new["status"], "sent")
+        self.assertNotEqual(new["id"], pid)
+        self.assertEqual(len(self.w.sent), 1)
+        self.assertEqual(p.status()["spent_last_24h_bcn"], "1.01")
+        self.assertEqual(p.pay(KNOWN, "1", payment_id=invoice, request_key="k4")["id"], new["id"])   # and not twice
+        self.assertEqual(len(self.w.sent), 1)
+
     def test_wallet_down_keeps_the_payment_counted(self):
         self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
         p = self.make()

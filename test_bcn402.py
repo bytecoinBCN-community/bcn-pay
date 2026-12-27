@@ -279,6 +279,29 @@ class Hardening(Base):
         self.assertEqual((ok["http_status"], ok["paid"], ok["payment"]), (200, True, pid))
         self.assertEqual(len(a.store.q("SELECT * FROM payments")), 1)
 
+    def test_released_payment_is_followed_by_one_new_payment(self):
+        """The wallet never broadcast the first payment and says so after the wait: the next fetch pays a new offer."""
+        a = self.agent()
+        self.w.fail_send = bp.PayError("walletd is not reachable: timeout")
+        pid = self.refused(lambda: a.fetch(self.base + "/quote", "2"), "not reachable").extra["id"]
+        self.w.fail_send = None
+        self.clock.t += bp.STALE_BROADCAST - 5                             # not yet: still held, nothing new
+        self.assertEqual(a.fetch(self.base + "/quote", "2")["status"], "payment_unconfirmed")
+        self.assertEqual(len(a.store.q("SELECT * FROM payments")), 1)
+        self.clock.t += 10
+        try:
+            a.fetch(self.base + "/quote", "2")                             # released: a new offer is paid
+        except bp.PayError:
+            pass                                                           # the seller may still wait for the block
+        rows = a.store.q("SELECT id, status, payment_id FROM payments ORDER BY created")
+        self.assertEqual([r["status"] for r in rows], ["failed", "sent"])
+        self.assertEqual(rows[0]["id"], pid)
+        self.assertNotEqual(rows[0]["payment_id"], rows[1]["payment_id"])   # another offer, another Payment ID
+        self.node.mine()
+        ok = a.fetch(self.base + "/quote", "2")
+        self.assertEqual((ok["http_status"], ok["paid"], ok["payment"]), (200, True, rows[1]["id"]))
+        self.assertEqual(len(a.store.q("SELECT * FROM payments")), 2)
+
     def test_waiting_payment_is_not_duplicated(self):
         self.base = self.start_server(pay_to=STRANGER)
         a = self.agent()
