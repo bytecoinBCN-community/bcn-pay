@@ -1,5 +1,5 @@
 {
- "about": "bcn402.py, scheme exact with a sendproof, public Bytecoin test network. One payment; two seller objects made for this run that share one secret (below; it signs nothing else and must never be used again): `seller`, and `seller_other_address` for case 4a; one node asked twice. All addresses belong to wallets of our test stand; none of them is the payer's. `depth` in the node answers is as of the run and changes with every block. Case 4c names the transaction of an older payment of the same stand.",
+ "about": "bcn402.py, scheme exact with a sendproof, public Bytecoin test network. One payment; two seller objects made for this run that share one secret (below; it signs nothing else and must never be used again): `seller`, and `seller_other_address` for case 4a; one node asked twice. All addresses belong to wallets of our test stand; none of them is the payer's. `depth` in the node answers is as of the run and changes with every block. Case 4c names the transaction of an older payment of the same stand. `payment_recorded_before` says whether the seller it is presented to had already recorded this payment as paid: false up to and including case 5 (case 5 is the presentation that records it), true for 6 and 7. The field was added on 28.12.2026 from the order of the run; nothing else in the file was changed.",
  "bcn402_sha256": "f42a1f7f53a62739f736f59715087fbc4b4a4aaec394a9b4be74b6bc545182c1",
  "seller": {
   "network": "bytecoin:testnet",
@@ -35,6 +35,7 @@
   {
    "case": "1. not a proof at all ('junk')",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -74,6 +75,7 @@
   {
    "case": "2. one character changed, old checksum",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -113,6 +115,7 @@
   {
    "case": "3. one character changed, checksum repaired",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -154,6 +157,7 @@
   {
    "case": "4. true proof of this payment, another message",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -199,6 +203,7 @@
   {
    "case": "4a. true proof, payment went to another address",
    "seller": "seller_other_address",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -244,6 +249,7 @@
   {
    "case": "4b. true proof, message fits, other Payment ID",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -289,6 +295,7 @@
   {
    "case": "4c. true proof, payload names another tx (an older payment of the same stand)",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -334,6 +341,7 @@
   {
    "case": "5. the untouched proof",
    "seller": "seller",
+   "payment_recorded_before": false,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -390,6 +398,7 @@
   {
    "case": "6. the untouched proof again, credit used",
    "seller": "seller",
+   "payment_recorded_before": true,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
@@ -435,6 +444,7 @@
   {
    "case": "7. altered proof after the payment was accepted",
    "seller": "seller",
+   "payment_recorded_before": true,
    "payment_payload": {
     "x402Version": 2,
     "resource": {
